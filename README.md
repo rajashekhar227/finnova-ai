@@ -2,19 +2,16 @@
 
   # 💎 FinNova AI
 
-  ### Next-Generation AI-Powered Personal Finance & Wealth Intelligence Platform
+  ### AI-Powered Personal Finance & Wealth Intelligence Platform
 
-  [![Developed By](https://img.shields.io/badge/Developer-Koru_Karthik_Ram-blueviolet?style=for-the-badge&logo=github)](https://github.com/KoruKarthikRam)
-  [![Live Website](https://img.shields.io/badge/Live_Website-finnova--ai--murex.vercel.app-0070F3?style=for-the-badge&logo=vercel&logoColor=white)](https://finnova-ai-murex.vercel.app/)
-
-  [![React](https://img.shields.io/badge/React-19.0-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
-  [![Vite](https://img.shields.io/badge/Vite-6.0-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
+  [![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
+  [![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
   [![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-  [![Node.js](https://img.shields.io/badge/Node.js-v20-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
-  [![Express.js](https://img.shields.io/badge/Express.js-5.0-000000?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com/)
+  [![Node.js](https://img.shields.io/badge/Node.js-20+-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+  [![Express.js](https://img.shields.io/badge/Express.js-5-000000?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com/)
   [![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](https://www.mongodb.com/)
-  [![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-  [![FastAPI](https://img.shields.io/badge/FastAPI-0.110-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+  [![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+  [![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
   [![Scikit-Learn](https://img.shields.io/badge/scikit--learn-ML-F7931E?style=for-the-badge&logo=scikit-learn&logoColor=white)](https://scikit-learn.org/)
   [![Google Gemini](https://img.shields.io/badge/Google_Gemini-AI_Copilot-8E44AD?style=for-the-badge&logo=googlegemini&logoColor=white)](https://deepmind.google/technologies/gemini/)
 
@@ -23,7 +20,7 @@
   </p>
 
   <p align="center">
-    <b>FinNova AI</b> is an end-to-end, intelligent financial management application that empowers users with automated transaction categorization, anomaly detection, predictive forecasting, recurring subscription tracking, RAG financial knowledge search, and an interactive AI Copilot powered by Google Gemini.
+    <b>FinNova AI</b> is a full-stack personal finance app. It auto-categorizes transactions, flags unusual spending, forecasts next month's expenses, scores financial health with an explainable breakdown, and offers a Gemini-powered assistant grounded in a financial knowledge base.
   </p>
 
   <p align="center">
@@ -42,33 +39,36 @@
 
 ## 🌟 Key Features
 
-### 🤖 1. Google Gemini Financial Copilot
-* **Interactive AI Advisor**: Real-time conversational AI assistance for personal budget optimization, investment strategies, and debt reduction strategies.
-* **Context-Aware Insights**: Tailored recommendations generated dynamically based on active user transactions and account history.
+### 🤖 1. Gemini Financial Assistant
+* **Conversational advisor** for budgeting, saving, and debt questions, served by `POST /api/ai/chat`.
+* **Context-aware insights** from the user's transactions via `GET /api/ai/insights`.
+* Works without a key: if `GEMINI_API_KEY` is missing, the backend starts and AI chat features fall back gracefully.
 
-### 🧠 2. ML Auto-Categorization Engine
-* **NLP Classification**: Uses a TF-IDF vectorizer coupled with a Naive Bayes classifier trained on merchant descriptions (covering Indian & global payment patterns like Zomato, Uber, Amazon, Netflix, Swiggy, bills, rent, etc.).
-* **Instant Tagging**: Predicts transaction categories automatically with confidence scoring.
+### 🧠 2. Transaction Auto-Categorization
+* **TF-IDF (unigrams + bigrams) + Multinomial Naive Bayes** trained on merchant descriptions, including Indian and global payment patterns (Zomato, Swiggy, Uber, Amazon, Netflix, rent, bills, and more).
+* Assigns a category when a transaction is created, served by `POST /api/ai/classify`.
 
-### 🚨 3. Machine Learning Anomaly Detection
-* **Outlier Identification**: Employs **Isolation Forest** algorithms from `scikit-learn` to analyze spending behavior and flag unusual high-value expenses or potential fraudulent transactions.
+### 🚨 3. Anomaly Detection
+* **Isolation Forest** (`scikit-learn`, contamination 0.05) flags unusually high or irregular expenses, served by `GET /api/ai/anomalies`.
 
-### 📈 4. Predictive Expense Forecasting
-* **Linear Regression Engine**: Evaluates historical monthly expenditure trends to forecast future spending totals for the upcoming month.
-* **Fallback Analytics**: Automatically balances small sample sizes with weighted average fallbacks.
+### 📈 4. Expense Forecasting
+* **Linear Regression** on historical monthly totals predicts next month's spending, served by `GET /api/ai/forecast`.
 
-### 🔄 5. Automated Subscription & Recurring Overhead Tracking
-* **Recurring Billing Detection**: Scans expense patterns to auto-identify active subscriptions (Netflix, Spotify, broadband, rent, gym memberships).
-* **Due Date Predictions**: Calculates upcoming payment due dates and computes total monthly recurring overhead.
+### 🩺 5. Explainable Financial Health Score
+* A health score built from savings rate, budget adherence, and spending patterns.
+* `HealthScoreXAI` shows the factors behind the score so users can see what drives it, via `GET /api/health/health-score`.
 
-### 📚 6. RAG Financial Knowledge Base
-* **Retrieval-Augmented Generation**: Indexes financial literacy guides and markdown documentation.
-* **TF-IDF & Cosine Similarity Search**: Delivers contextually relevant financial concepts and answers instantly.
+### 💡 6. Smart Recommendations
+* Rule-based suggestions derived from the user's budgets, goals, and spending, via `GET /api/recommendations`.
 
-### 📊 7. Visual Dashboards & Goal Management
-* **Interactive Data Visualization**: Comprehensive charts powered by `Recharts` showing MoM trends, essential vs. non-essential spending ratios, and category breakdowns.
-* **Savings Goals & Budget Targets**: Track progress toward custom savings milestones with real-time target indicators.
-* **Gamified Financial Literacy**: Built-in quizzes and educational modules for user empowerment.
+### 📚 7. Financial Knowledge Base (RAG)
+* Retrieval over financial literacy documents using TF-IDF and cosine similarity, used to ground assistant answers.
+* *Note: the knowledge base markdown files were removed from the repository in the latest commit. Restore them before relying on RAG answers.*
+
+### 📊 8. Dashboards, Budgets, Goals & Reports
+* **Dashboard** with monthly trends and category breakdowns (Recharts).
+* **Budgets** per category, **savings goals** with progress tracking, and **monthly reports**.
+* **Calculators** page for common financial calculations (EMI and similar).
 
 ---
 
@@ -77,31 +77,33 @@
 ```mermaid
 flowchart TB
     subgraph Client ["Client Layer"]
-        UI["React 19 + Vite SPA (TailwindCSS v4)"]
+        UI["React 19 + Vite SPA (Tailwind CSS v4)"]
     end
 
     subgraph Backend ["Node.js Express API Gateway (Port 5000)"]
-        Auth["JWT Auth & Security"]
-        Routes["REST API Controllers"]
-        DB[("MongoDB Atlas Database")]
+        Auth["JWT Auth + Middleware"]
+        Routes["REST Routes & Controllers"]
+        Services["Services: anomaly, classifier, health, recommendations, reports"]
+        DB[("MongoDB Atlas")]
     end
 
-    subgraph AIService ["Python FastAPI Microservice (Port 8000)"]
-        ML_Cat["TF-IDF + Naive Bayes Classifier"]
-        ML_Anom["Isolation Forest Anomaly Detector"]
-        ML_Fore["Linear Regression Forecaster"]
-        ML_Sub["Subscription Detection Engine"]
-        RAG["RAG Search (Cosine Similarity)"]
+    subgraph AIService ["Python FastAPI ML Service (Port 8000)"]
+        ML_Cat["TF-IDF + Naive Bayes classifier"]
+        ML_Anom["Isolation Forest anomaly detector"]
+        ML_Fore["Linear Regression forecaster"]
+        ML_Analyze["Spending analysis (pandas)"]
+        ML_Sub["Subscription detection"]
     end
 
     subgraph External ["External Services"]
-        Gemini["Google Gemini 1.5 API"]
+        Gemini["Google Gemini API"]
     end
 
-    UI <-->|HTTP/HTTPS REST| Routes
+    UI <-->|HTTP REST| Routes
+    Routes <--> Services
     Routes <--> DB
-    Routes <-->|Proxy Analytics & ML| AIService
-    Routes <-->|Prompt & Chat Context| Gemini
+    Services <-->|Proxy analytics & ML| AIService
+    Routes <-->|Chat & insights| Gemini
 ```
 
 ---
@@ -110,16 +112,16 @@ flowchart TB
 
 | Domain | Technology | Description |
 | :--- | :--- | :--- |
-| **Frontend** | `React 19`, `Vite`, `TailwindCSS v4` | Modern, responsive SPA interface with dynamic HMR |
-| **Routing & Icons** | `React Router 7`, `Lucide React` | Declarative navigation and unified icon library |
-| **Data Visualization** | `Recharts` | Interactive charts, trendlines, pie charts, and analytics |
-| **Backend API** | `Node.js`, `Express 5` | RESTful API gateway handling auth, CRUD, and service orchestration |
-| **Database** | `MongoDB`, `Mongoose` | Scalable NoSQL document database for user profiles and transactions |
-| **AI Microservice** | `Python 3.11`, `FastAPI`, `Uvicorn` | Asynchronous high-performance machine learning backend |
-| **Data Science / ML** | `Pandas`, `NumPy`, `Scikit-Learn` | Data processing, TF-IDF, Isolation Forest, Linear Regression |
-| **Generative AI** | `Google Gemini API` (`@google/generative-ai`) | LLM for intelligent financial copilot and smart insights |
-| **Authentication** | `JSON Web Tokens (JWT)`, `Bcrypt.js` | Secure password hashing and token-based state authorization |
-| **Deployment** | `Vercel`, `Render` / `Railway` | Production cloud hosting with continuous deployment |
+| **Frontend** | `React 19`, `Vite`, `Tailwind CSS v4` | Single-page app with fast HMR |
+| **Routing & Icons** | `React Router`, `Lucide React` | Client-side routing and icons |
+| **Charts** | `Recharts` | Trend, pie, and category charts |
+| **Backend API** | `Node.js`, `Express 5` | Auth, CRUD, and service orchestration |
+| **Database** | `MongoDB Atlas`, `Mongoose` | Users, transactions, budgets, goals |
+| **ML Service** | `Python`, `FastAPI`, `Uvicorn` | Classification, anomalies, forecasting |
+| **Data / ML** | `pandas`, `NumPy`, `scikit-learn` | TF-IDF, Naive Bayes, Isolation Forest, Linear Regression |
+| **Generative AI** | `Google Gemini API` (`@google/generative-ai`) | Assistant chat and insights |
+| **Auth** | `JSON Web Tokens`, `bcryptjs` | Password hashing and token-based auth |
+| **Deployment** | `Vercel` (frontend), `Render` / `Railway` (backend + ML) | Cloud hosting |
 
 ---
 
@@ -127,35 +129,40 @@ flowchart TB
 
 ```text
 finnova-ai/
-├── frontend/                  # React + Vite Frontend Application
-│   ├── public/                # Static public assets
+├── frontend/                       # React + Vite app
 │   ├── src/
-│   │   ├── api/               # Axios API instances and interceptors
-│   │   ├── components/        # Reusable UI components (Navbar, Sidebar, Cards, Charts)
-│   │   ├── layouts/           # Main layout templates
-│   │   ├── pages/             # App Pages (Dashboard, Assistant, Budget, Goals, etc.)
-│   │   ├── App.jsx            # Core router configuration
-│   │   ├── main.jsx           # App entrypoint
-│   │   └── index.css          # TailwindCSS configuration
-│   ├── vercel.json            # Vercel deployment rewrite rules
-│   └── package.json           # Frontend dependencies
+│   │   ├── api/                    # Axios config
+│   │   ├── components/             # Navbar, Footer, HealthScoreXAI, SmartRecommendations
+│   │   ├── context/                # AppDataContext (shared app state)
+│   │   ├── pages/                  # Home, Login, Register, Dashboard, Transactions,
+│   │   │                           # Budget, Goals, Reports, Assistant, Calculators
+│   │   ├── App.jsx                 # Router
+│   │   └── main.jsx                # Entrypoint
+│   ├── vercel.json                 # SPA rewrite rules
+│   └── package.json
 │
-├── backend/                   # Node.js + Express API Gateway
+├── backend/                        # Node.js + Express API gateway
+│   ├── benchmarks/                 # Paper evaluation scripts and results
 │   ├── src/
-│   │   ├── config/            # DB connection setup (db.js)
-│   │   ├── controllers/       # Controller logic for transactions, goals, budgets, AI
-│   │   ├── middleware/        # JWT auth verification middleware
-│   │   ├── models/            # Mongoose schemas (User, Transaction, Goal, Budget)
-│   │   ├── routes/            # Express route handlers
-│   │   └── server.js          # Express app entrypoint
-│   ├── .env.example           # Environment template
-│   └── package.json           # Backend dependencies
+│   │   ├── config/db.js            # MongoDB connection
+│   │   ├── controllers/            # Route handlers
+│   │   ├── middleware/             # JWT auth, validation
+│   │   ├── models/                 # User, Transaction, Goal, Budget
+│   │   ├── routes/                 # Express routers
+│   │   ├── services/               # aiService, anomalyService, classifierService,
+│   │   │                           # geminiService, healthService, reportService, ...
+│   │   └── server.js               # App entrypoint
+│   ├── .env.example
+│   └── package.json
 │
-└── ai-service/                # Python FastAPI Machine Learning Microservice
-    ├── app.py                 # FastAPI application & ML pipelines
-    ├── knowledge_base/        # Financial literacy knowledge markdown docs (RAG)
-    ├── test_integration.py    # Integration test suite for FastAPI endpoints
-    └── requirements.txt       # Python package dependencies
+├── ai-service/                     # Python FastAPI ML service
+│   ├── app.py                      # Main FastAPI app (ML endpoints)
+│   ├── app/                        # Alternate package layout
+│   ├── test_integration.py         # Endpoint integration tests
+│   └── requirements.txt
+│
+├── start.bat                       # Windows launcher (backend + frontend)
+└── RESEARCH_PAPER.docx             # Research paper draft
 ```
 
 ---
@@ -163,19 +170,17 @@ finnova-ai/
 ## 🚀 Getting Started
 
 ### Prerequisites
-
-Ensure you have the following installed on your local setup:
-* **Node.js** (v18.0.0 or higher) & `npm`
-* **Python** (v3.10 or higher) & `pip`
-* **MongoDB** (Local instance or MongoDB Atlas URI)
-* **Google Gemini API Key** (Obtained from [Google AI Studio](https://aistudio.google.com/))
+* **Node.js** 20+ and `npm`
+* **Python** 3.12 (3.11+ should work) and `pip`
+* **MongoDB Atlas** URI (or a local MongoDB)
+* **Google Gemini API key** (optional, from [Google AI Studio](https://aistudio.google.com/))
 
 ---
 
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/KoruKarthikRam/finnova-ai.git
+git clone https://github.com/rajashekhar227/finnova-ai.git
 cd finnova-ai
 ```
 
@@ -183,8 +188,7 @@ cd finnova-ai
 
 ### 2. Configure Environment Variables
 
-#### Backend Environment Setup
-Create a `.env` file in the `backend/` directory:
+Create `backend/.env` (copy from `backend/.env.example`):
 
 ```env
 PORT=5000
@@ -198,145 +202,138 @@ GEMINI_API_KEY=your_google_gemini_api_key
 
 ### 3. Install Dependencies & Run Services
 
-#### Step 3A: Launch Python AI Microservice
+Run each service in its own terminal.
+
+#### Step 3A: Python ML Service
 
 ```bash
 cd ai-service
 
-# Create and activate virtual environment
+# Create and activate a virtual environment
 python -m venv venv
 
-# On Windows:
+# Windows:
 .\venv\Scripts\activate
-# On macOS/Linux:
+# macOS/Linux:
 # source venv/bin/activate
 
-# Install required Python dependencies
 pip install -r requirements.txt
-
-# Start the FastAPI server
 uvicorn app:app --host 0.0.0.0 --port 8000 --reload
 ```
-*FastAPI microservice will run on `http://localhost:8000` (Interactive docs available at `http://localhost:8000/docs`).*
+*Runs on `http://localhost:8000` (interactive docs at `/docs`).*
 
----
-
-#### Step 3B: Launch Node.js Backend API Gateway
-
-Open a new terminal window:
+#### Step 3B: Node.js Backend
 
 ```bash
 cd backend
-
-# Install dependencies
 npm install
-
-# Start Express server in development mode
-npm run dev
+npm run dev     # or: npm start
 ```
-*Backend server will run on `http://localhost:5000`.*
+*Runs on `http://localhost:5000`.*
 
----
-
-#### Step 3C: Launch React Frontend
-
-Open another terminal window:
+#### Step 3C: React Frontend
 
 ```bash
 cd frontend
-
-# Install dependencies
 npm install
-
-# Start Vite dev server
 npm run dev
 ```
-*Frontend app will run on `http://localhost:5173`.*
+*Runs on `http://localhost:5173`.*
+
+#### Windows shortcut
+
+`start.bat` opens the backend and frontend in separate windows and launches the browser. Start the ML service separately.
 
 ---
 
 ## 🌐 API Documentation
 
-### Backend Gateway Endpoints (`http://localhost:5000/api`)
+### Backend Gateway (`http://localhost:5000/api`)
+
+Most routes require a JWT in the `Authorization: Bearer <token>` header.
 
 | Method | Endpoint | Description | Access |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/auth/register` | Register new user account | Public |
-| `POST` | `/auth/login` | Authenticate user & return JWT token | Public |
-| `GET` | `/transactions` | Fetch all user transactions | Private (JWT) |
-| `POST` | `/transactions` | Create transaction (Triggers ML auto-categorization) | Private (JWT) |
-| `DELETE`| `/transactions/:id` | Remove transaction | Private (JWT) |
-| `GET` | `/dashboard` | Fetch aggregated dashboard analytics & charts | Private (JWT) |
-| `GET` | `/budgets` | Get category spending limits & current usage | Private (JWT) |
-| `POST` | `/goals` | Create financial savings target | Private (JWT) |
-| `POST` | `/ai/chat` | Send prompt to Gemini AI Copilot | Private (JWT) |
-| `GET` | `/subscriptions` | Retrieve auto-detected recurring subscriptions | Private (JWT) |
+| `POST` | `/auth/register` | Register a new user | Public |
+| `POST` | `/auth/login` | Log in and return a JWT | Public |
+| `GET` | `/auth/me` | Current user profile | Private |
+| `GET` | `/transactions` | List transactions | Private |
+| `GET` | `/transactions/:id` | Get one transaction | Private |
+| `POST` | `/transactions` | Create transaction (auto-categorized) | Private |
+| `PUT` | `/transactions/:id` | Update transaction | Private |
+| `DELETE` | `/transactions/:id` | Delete transaction | Private |
+| `GET` | `/budgets` | List budgets and usage | Private |
+| `POST` | `/budgets` | Set a category budget | Private |
+| `DELETE` | `/budgets/:id` | Delete a budget | Private |
+| `GET` | `/goals` | List savings goals | Private |
+| `POST` | `/goals` | Create a goal | Private |
+| `PUT` | `/goals/:id` | Update a goal | Private |
+| `DELETE` | `/goals/:id` | Delete a goal | Private |
+| `GET` | `/dashboard` | Dashboard analytics | Private |
+| `GET` | `/health/health-score` | Explainable financial health score | Private |
+| `GET` | `/recommendations` | Smart recommendations | Private |
+| `GET` | `/reports/monthly` | Monthly report | Private |
+| `POST` | `/ai/chat` | Ask the Gemini assistant | Private |
+| `GET` | `/ai/insights` | AI-generated insights | Private |
+| `GET` | `/ai/anomalies` | Anomaly detection results | Private |
+| `GET` | `/ai/forecast` | Next-month expense forecast | Private |
+| `POST` | `/ai/classify` | Classify a transaction description | Private |
+| `GET` | `/ai/test` | Check connection to the ML service | Private |
 
 ---
 
-### Python AI Microservice Endpoints (`http://localhost:8000`)
+### Python ML Service (`http://localhost:8000`)
 
-| Method | Endpoint | Model / Algorithm Used | Purpose |
+| Method | Endpoint | Model / Algorithm | Purpose |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/health` | Health Check | Service status confirmation |
-| `POST` | `/classify` | TF-IDF Vectorizer + Naive Bayes | Predict transaction category from description |
-| `POST` | `/analyze` | Pandas / Aggregation Pipeline | Compute MoM trend, daily average, essential ratios |
-| `POST` | `/anomalies` | Isolation Forest (`scikit-learn`) | Detect unusual high-value transaction outliers |
-| `POST` | `/forecast` | Linear Regression | Forecast next month's total expenses |
-| `POST` | `/subscriptions` | Heuristic Pattern Matcher | Auto-detect recurring merchant payments & due dates |
-| `POST` | `/search-knowledge` | TF-IDF + Cosine Similarity | Query vectorized RAG financial knowledge base |
+| `GET` | `/` | Root | Service status |
+| `GET` | `/health` | Health check | Liveness |
+| `POST` | `/classify` | TF-IDF + Multinomial Naive Bayes | Category from description |
+| `POST` | `/analyze` | pandas aggregation | MoM trend, daily average, essential ratio |
+| `POST` | `/anomalies` | Isolation Forest | Unusual transaction detection |
+| `POST` | `/forecast` | Linear Regression | Next-month expense forecast |
+| `POST` | `/subscriptions` | Pattern matching | Recurring payment detection |
 
 ---
 
-## 📦 Deployment Guide
+## 🧪 Benchmarks & Testing
 
-### Deploying Frontend to Vercel
-
-1. Connect your repository to **Vercel**.
-2. Set the Root Directory to `frontend`.
-3. Build Command: `npm run build`
-4. Output Directory: `dist`
-5. Vercel automatically reads `frontend/vercel.json` for single-page app routing.
+* `backend/benchmarks/evaluate_paper_metrics.js` runs the evaluation for the accompanying paper. Results are in `backend/benchmarks/PAPER_RESULTS.md`.
+* `ai-service/test_integration.py` tests the ML endpoints. Run it with the ML service running.
 
 ---
 
-### Deploying Backend & AI Microservice to Render / Railway
+## 📦 Deployment
 
-1. **AI Microservice**:
-   - Build Command: `pip install -r requirements.txt`
-   - Start Command: `uvicorn app:app --host 0.0.0.0 --port 8000`
-2. **Node.js Backend**:
-   - Environment Variables: Add `MONGODB_URI`, `JWT_SECRET`, `GEMINI_API_KEY`, and `AI_SERVICE_URL` (URL of deployed AI microservice).
-   - Start Command: `npm start`
+### Frontend (Vercel)
+1. Connect the repository to Vercel.
+2. Set the root directory to `frontend`.
+3. Build command: `npm run build`; output directory: `dist`.
+4. `frontend/vercel.json` handles single-page-app routing.
+
+### Backend & ML Service (Render / Railway)
+1. **ML service:** build with `pip install -r requirements.txt`; start with `uvicorn app:app --host 0.0.0.0 --port $PORT`.
+2. **Backend:** set `MONGODB_URI`, `JWT_SECRET`, `GEMINI_API_KEY`, and `AI_SERVICE_URL` (the deployed ML service URL); start with `npm start`.
 
 ---
 
 ## 🤝 Contributing
 
-Contributions, issues, and feature requests are welcome!  
-Feel free to check out the [Issues Page](https://github.com/KoruKarthikRam/finnova-ai/issues).
-
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## 👤 Author
-
-**Koru Karthik Ram**
-* 🌐 Website: [https://finnova-ai-murex.vercel.app/](https://finnova-ai-murex.vercel.app/)
-* 🐙 GitHub: [@KoruKarthikRam](https://github.com/KoruKarthikRam)
-* 📦 Repository: [finnova-ai](https://github.com/KoruKarthikRam/finnova-ai)
+1. Fork the project.
+2. Create a feature branch (`git checkout -b feature/your-feature`).
+3. Commit your changes.
+4. Push the branch and open a pull request.
 
 ---
 
-## 📄 License
+## 👤 Author
 
-Distributed under the **MIT License**. See `LICENSE` for more information.
+**Raja Shekhar Reddy Guda** — repository: [rajashekhar227/finnova-ai](https://github.com/rajashekhar227/finnova-ai)
+
+Original project by **Koru Karthik Ram** — [KoruKarthikRam/finnova-ai](https://github.com/KoruKarthikRam/finnova-ai)
 
 ---
 
 <div align="center">
-  <sub>Built with ❤️ by <b><a href="https://github.com/KoruKarthikRam">Koru Karthik Ram</a></b> & <b>FinNova Team</b></sub>
+  <sub>Built with ❤️ by <b>FinNova Team</b></sub>
 </div>
