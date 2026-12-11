@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import axios from "axios";
-import { API_BASE_URL } from "../api/config";
+import { useAppData } from "../context/AppDataContext";
 import SmartRecommendations from "../components/SmartRecommendations";
+import HealthScoreXAI from "../components/HealthScoreXAI";
 import {
   ResponsiveContainer,
   PieChart,
@@ -17,108 +17,49 @@ import {
 } from "recharts";
 
 const COLORS = [
-  "#22d3ee", // Cyan
-  "#a855f7", // Violet
-  "#f43f5e", // Rose
-  "#10b981", // Emerald
-  "#fbbf24", // Amber
-  "#38bdf8", // Sky
-  "#c084fc", // Purple
-  "#3b82f6", // Blue
-  "#94a3b8", // Slate
+  "#10B981", // Emerald
+  "#34D399", // Mint
+  "#38BDF8", // Sky
+  "#F59E0B", // Amber
+  "#F43F5E", // Rose
+  "#818CF8", // Indigo
+  "#2DD4BF", // Teal
+  "#94A3B8", // Slate
 ];
 
 function Dashboard() {
-  const [transactions, setTransactions] = useState([]);
-  const [budgets, setBudgets] = useState([]);
-  const [goals, setGoals] = useState([]);
-  const [healthData, setHealthData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [anomalies, setAnomalies] = useState([]);
-  const [forecastData, setForecastData] = useState(null);
-  const [insights, setInsights] = useState([]);
-  const [insightsLoading, setInsightsLoading] = useState(true);
-
-  const getAuthConfig = () => {
-    const token = localStorage.getItem("token");
-    return {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    };
-  };
+  const { dashboardState, fetchDashboardData } = useAppData();
+  const {
+    transactions,
+    healthData,
+    anomalies,
+    forecastData,
+    insights,
+    loading,
+    insightsLoading,
+  } = dashboardState;
+  const [error] = useState("");
 
   useEffect(() => {
-    const fetchDashboardData = async () => {
-      try {
-        setLoading(true);
-        const config = getAuthConfig();
-        const current = new Date();
-        const month = current.getMonth() + 1;
-        const year = current.getFullYear();
-
-        const [txRes, budgetRes, goalRes, healthRes] = await Promise.all([
-          axios.get(`${API_BASE_URL}/api/transactions`, config),
-          axios.get(`${API_BASE_URL}/api/budgets?month=${month}&year=${year}`, config),
-          axios.get(`${API_BASE_URL}/api/goals`, config),
-          axios.get(`${API_BASE_URL}/api/dashboard/health-score`, config),
-        ]);
-
-        if (txRes.data.success) setTransactions(txRes.data.data);
-        if (budgetRes.data.success) setBudgets(budgetRes.data.data);
-        if (goalRes.data.success) setGoals(goalRes.data.data);
-        if (healthRes.data.success) setHealthData(healthRes.data.data);
-
-        try {
-          const anomalyRes = await axios.get(`${API_BASE_URL}/api/ai/anomalies`, config);
-          if (anomalyRes.data.success) setAnomalies(anomalyRes.data.anomalies || []);
-        } catch (err) {
-          setAnomalies([]);
-        }
-
-        try {
-          const forecastRes = await axios.get(`${API_BASE_URL}/api/ai/forecast`, config);
-          if (forecastRes.data.success) setForecastData(forecastRes.data);
-        } catch (err) {
-          setForecastData(null);
-        }
-
-        try {
-          setInsightsLoading(true);
-          const insightsRes = await axios.get(`${API_BASE_URL}/api/ai/insights`, config);
-          if (insightsRes.data.success) setInsights(insightsRes.data.insights || []);
-        } catch (err) {
-          setInsights([]);
-        } finally {
-          setInsightsLoading(false);
-        }
-
-      } catch (err) {
-        console.error(err);
-        setError("Failed to fetch dashboard metrics");
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchDashboardData();
-  }, []);
+  }, [fetchDashboardData]);
 
   const getMonthlyData = () => {
     const monthlyMap = {};
-    transactions.forEach((t) => {
+    (transactions || []).forEach((t) => {
       const dateObj = new Date(t.date);
+      if (isNaN(dateObj.getTime())) return;
       const monthYear = dateObj.toLocaleString("en-IN", { month: "short", year: "2-digit" });
       if (!monthlyMap[monthYear]) {
-        monthlyMap[monthYear] = { month: monthYear, income: 0, expense: 0, savings: 0 };
+        monthlyMap[monthYear] = { month: monthYear, income: 0, expense: 0, savings: 0, timestamp: dateObj.getTime() };
       }
-      if (t.type === "income") monthlyMap[monthYear].income += t.amount;
-      else monthlyMap[monthYear].expense += t.amount;
+      if (t.type === "income") monthlyMap[monthYear].income += Number(t.amount) || 0;
+      else monthlyMap[monthYear].expense += Number(t.amount) || 0;
     });
 
     return Object.values(monthlyMap)
       .map((item) => ({ ...item, savings: item.income - item.expense }))
-      .sort((a, b) => new Date("01 " + a.month) - new Date("01 " + b.month));
+      .sort((a, b) => a.timestamp - b.timestamp);
   };
 
   const getCategoryData = () => {
@@ -140,10 +81,11 @@ function Dashboard() {
 
   const getCombinedMonthlyData = () => {
     const data = [...monthlyData];
-    if (forecastData && forecastData.forecast && forecastData.forecast.predicted_amount > 0 && forecastData.forecast.next_month) {
-      const { next_month, predicted_amount } = forecastData.forecast;
+    const predicted = forecastData?.forecast?.predicted_amount || forecastData?.forecast?.predicted_expense;
+    if (predicted && predicted > 0 && forecastData?.forecast?.next_month) {
+      const { next_month } = forecastData.forecast;
       if (!data.some((item) => item.month === next_month)) {
-        data.push({ month: next_month, income: 0, expense: predicted_amount, isForecast: true });
+        data.push({ month: next_month, income: 0, expense: predicted, isForecast: true });
       }
     }
     return data;
@@ -155,7 +97,7 @@ function Dashboard() {
   const balance = totalIncome - totalExpense;
   const savingsRate = totalIncome > 0 ? Math.round((balance / totalIncome) * 100) : 0;
 
-  const formatCurrency = (val) => `₹${val.toLocaleString("en-IN")}`;
+  const formatCurrency = (val) => `₹${(Number(val) || 0).toLocaleString("en-IN")}`;
 
   if (loading) {
     return (
@@ -187,91 +129,83 @@ function Dashboard() {
         <div className="flex flex-wrap items-center gap-3">
           <Link
             to="/reports"
-            className="rounded-xl glass-card hover:bg-slate-800/80 px-4 py-2 text-xs font-bold text-slate-300 hover:text-white border border-slate-700/80 transition shadow cursor-pointer flex items-center gap-1.5"
+            className="rounded-xl bg-[#17263B] hover:bg-[#111C2E] px-4 py-2 text-xs font-bold text-[#F8FAFC] border border-[#263449] hover:border-[#10B981]/40 transition shadow cursor-pointer flex items-center gap-1.5"
           >
             <span>📄</span> Statement Report
           </Link>
           <Link
             to="/transactions"
-            className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 px-5 py-2 text-xs font-black text-slate-950 shadow-md glow-cyan transition cursor-pointer"
+            className="rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 px-5 py-2 text-xs font-black text-[#0B1220] shadow-md glow-emerald transition cursor-pointer"
           >
             Manage Transactions 💸
           </Link>
         </div>
       </div>
 
-      {transactions.length === 0 ? (
-        <div className="rounded-3xl glass-card p-12 text-center border border-slate-800/80 space-y-4">
-          <div className="mx-auto w-16 h-16 bg-cyan-500/10 text-cyan-400 rounded-full flex items-center justify-center text-3xl">
-            📊
-          </div>
-          <h3 className="text-xl font-extrabold text-white">No Telemetry Records Found</h3>
-          <p className="text-slate-400 text-xs max-w-md mx-auto">
-            Log income & expenses to initialize ML anomaly scanning and charts.
-          </p>
-          <Link
-            to="/transactions"
-            className="inline-block rounded-xl bg-cyan-500 text-slate-950 px-6 py-2.5 text-xs font-black shadow-md glow-cyan transition"
-          >
-            + Add First Transaction
-          </Link>
+      {/* Smart Recommendations Widget */}
+      <SmartRecommendations />
+
+      {/* Metrics Summary Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="glass-card glass-card-hover rounded-3xl p-6 border border-slate-800/80 space-y-2">
+          <span className="text-xxs font-extrabold text-slate-400 uppercase tracking-widest">Total Income</span>
+          <p className="text-3xl font-black text-emerald-400">{formatCurrency(totalIncome)}</p>
         </div>
-      ) : (
-        <>
-          {/* Smart Recommendations Widget */}
-          <SmartRecommendations />
 
-          {/* Metrics Summary Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="glass-card glass-card-hover rounded-3xl p-6 border border-slate-800/80 space-y-2">
-              <span className="text-xxs font-extrabold text-slate-400 uppercase tracking-widest">Total Income</span>
-              <p className="text-3xl font-black text-emerald-400">{formatCurrency(totalIncome)}</p>
-            </div>
+        <div className="glass-card glass-card-hover rounded-3xl p-6 border border-slate-800/80 space-y-2">
+          <span className="text-xxs font-extrabold text-slate-400 uppercase tracking-widest">Total Expenses</span>
+          <p className="text-3xl font-black text-rose-400">{formatCurrency(totalExpense)}</p>
+        </div>
 
-            <div className="glass-card glass-card-hover rounded-3xl p-6 border border-slate-800/80 space-y-2">
-              <span className="text-xxs font-extrabold text-slate-400 uppercase tracking-widest">Total Expenses</span>
-              <p className="text-3xl font-black text-rose-400">{formatCurrency(totalExpense)}</p>
-            </div>
+        <div className="glass-card glass-card-hover rounded-3xl p-6 border border-slate-800/80 space-y-2">
+          <span className="text-xxs font-extrabold text-slate-400 uppercase tracking-widest">Net Surplus</span>
+          <p className={`text-3xl font-black ${balance >= 0 ? "text-gradient-cyan" : "text-amber-400"}`}>
+            {formatCurrency(balance)}
+          </p>
+        </div>
 
-            <div className="glass-card glass-card-hover rounded-3xl p-6 border border-slate-800/80 space-y-2">
-              <span className="text-xxs font-extrabold text-slate-400 uppercase tracking-widest">Net Surplus</span>
-              <p className={`text-3xl font-black ${balance >= 0 ? "text-gradient-cyan" : "text-amber-400"}`}>
-                {formatCurrency(balance)}
+        <div className="glass-card glass-card-hover rounded-3xl p-6 border border-slate-800/80 space-y-2">
+          <span className="text-xxs font-extrabold text-slate-400 uppercase tracking-widest">Savings Rate</span>
+          <div className="flex items-center gap-3">
+            <p className="text-3xl font-black text-cyan-400">{savingsRate}%</p>
+            <span className={`px-2.5 py-0.5 rounded-full text-xxs font-extrabold border ${
+              savingsRate >= 30 ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" : "bg-amber-500/10 text-amber-400 border-amber-500/20"
+            }`}>
+              {savingsRate >= 30 ? "Optimal" : "Low Savings"}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* AI Health & Anomaly Row */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="glass-card rounded-3xl p-6 border border-cyan-500/20 flex items-center justify-between shadow-lg">
+          <div className="space-y-1">
+            <h4 className="font-extrabold text-white text-sm">Financial Health Score</h4>
+            <p className="text-xs text-slate-400">Grade: <span className="font-extrabold text-cyan-400">{healthData ? healthData.grade : "Good"}</span></p>
+          </div>
+          <span className="text-4xl font-black text-gradient-cyan">
+            {healthData ? `${healthData.score}/100` : "80/100"}
+          </span>
+        </div>
+
+        <div className="glass-card rounded-3xl p-6 border border-amber-500/20 flex flex-col justify-between gap-3 shadow-lg">
+          <div className="flex items-center justify-between gap-3">
+            <div className="space-y-1">
+              <h4 className="font-extrabold text-white text-sm">ML Anomaly Detection</h4>
+              <p className="text-xs text-slate-400">
+                {anomalies.length > 0 ? `Flagged ${anomalies.length} transaction(s) deviating from behavior.` : "Zero transaction outliers flagged."}
               </p>
             </div>
-
-            <div className="glass-card glass-card-hover rounded-3xl p-6 border border-slate-800/80 space-y-2">
-              <span className="text-xxs font-extrabold text-slate-400 uppercase tracking-widest">Savings Rate</span>
-              <div className="flex items-center gap-3">
-                <p className="text-3xl font-black text-cyan-400">{savingsRate}%</p>
-                <span className={`px-2.5 py-0.5 rounded-full text-xxs font-extrabold border ${
-                  savingsRate >= 30 ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" : "bg-amber-500/10 text-amber-400 border-amber-500/20"
-                }`}>
-                  {savingsRate >= 30 ? "Optimal" : "Low Savings"}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* AI Health & Anomaly Row */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="glass-card rounded-3xl p-6 border border-cyan-500/20 flex items-center justify-between shadow-lg">
-              <div className="space-y-1">
-                <h4 className="font-extrabold text-white text-sm">Financial Health Score</h4>
-                <p className="text-xs text-slate-400">Grade: <span className="font-extrabold text-cyan-400">{healthData ? healthData.grade : "Calculating..."}</span></p>
-              </div>
-              <span className="text-4xl font-black text-gradient-cyan">
-                {healthData ? `${healthData.score}/100` : "--/100"}
-              </span>
-            </div>
-
-            <div className="glass-card rounded-3xl p-6 border border-amber-500/20 flex items-center justify-between shadow-lg">
-              <div className="space-y-1">
-                <h4 className="font-extrabold text-white text-sm">ML Anomaly Detection</h4>
-                <p className="text-xs text-slate-400">
-                  {anomalies.length > 0 ? `Flagged ${anomalies.length} transaction(s) deviating from behavior.` : "Zero transaction outliers flagged."}
-                </p>
-              </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => fetchDashboardData(true)}
+                className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#111C2E] hover:bg-[#263449] text-[#94A3B8] hover:text-[#F8FAFC] border border-[#263449] transition cursor-pointer"
+                title="Re-scan transactions for anomalies"
+              >
+                🔄 Re-Scan
+              </button>
               <span className={`px-3 py-1 rounded-full text-xs font-extrabold border ${
                 anomalies.length > 0 ? "bg-rose-500/20 text-rose-300 border-rose-500/30" : "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
               }`}>
@@ -280,63 +214,115 @@ function Dashboard() {
             </div>
           </div>
 
-          {/* AI Insights */}
-          <div className="glass-card rounded-3xl p-6 border border-slate-800/80 space-y-4">
-            <div className="flex justify-between items-center border-b border-slate-800/60 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="text-xl">🧠</span>
-                <h4 className="font-extrabold text-white text-sm">Gemini AI Advisor Insights</h4>
-              </div>
-              <span className="flex items-center gap-1.5 text-xxs font-extrabold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-3 py-1 rounded-full">
-                <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
-                Gemini 3.6 Flash Active
-              </span>
-            </div>
-
-            {insightsLoading ? (
-              <p className="text-xs text-slate-400">Querying Gemini LLM...</p>
-            ) : insights.length === 0 ? (
-              <p className="text-xs text-slate-400">No insights available.</p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {insights.map((insight, idx) => (
-                  <div key={idx} className="p-4 rounded-2xl bg-[#0b0f17] border border-slate-800 text-xs text-slate-300 font-medium leading-relaxed">
-                    💡 {insight}
+          {anomalies.length > 0 && (
+            <div className="space-y-2 pt-2 border-t border-white/10 max-h-44 overflow-y-auto">
+              {anomalies.map((a, idx) => (
+                <div key={a.id || idx} className="rounded-xl bg-[#111C2E] border border-rose-500/25 px-3 py-2 text-xs flex justify-between items-start gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-rose-300">{a.category}</span>
+                      {a.date && (
+                        <span className="text-[10px] text-[#94A3B8]">
+                          {new Date(a.date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xxs text-[#94A3B8] mt-0.5">{a.reason}</p>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  <span className="font-black text-rose-400 shrink-0">{formatCurrency(a.amount)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
 
-          {/* Recharts Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
-            <div className="glass-card rounded-3xl p-6 border border-slate-800/80 lg:col-span-2 space-y-4">
-              <div className="flex justify-between items-center">
-                <h3 className="text-sm font-extrabold text-white">Monthly Cashflow Telemetry</h3>
-                {forecastData && forecastData.forecast && (
-                  <span className="text-xxs font-extrabold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-3 py-1 rounded-full">
-                    🔮 Next Est ({forecastData.forecast.next_month}): {formatCurrency(forecastData.forecast.predicted_amount)}
-                  </span>
-                )}
+      {/* Explainable Financial Health Score (XAI) & What-If Simulator */}
+      <HealthScoreXAI healthData={healthData} />
+
+      {/* AI Insights */}
+      <div className="glass-card rounded-3xl p-6 border border-slate-800/80 space-y-4">
+        <div className="flex justify-between items-center border-b border-slate-800/60 pb-3">
+          <div className="flex items-center gap-2">
+            <span className="text-xl">🧠</span>
+            <h4 className="font-extrabold text-white text-sm">AI Advisor Insights</h4>
+          </div>
+          <span className="flex items-center gap-1.5 text-xxs font-extrabold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            AI Active
+          </span>
+        </div>
+
+        {insightsLoading ? (
+          <p className="text-xs text-slate-400">Querying AI Engine...</p>
+        ) : insights.length === 0 ? (
+          <p className="text-xs text-slate-400">Log transactions to generate personalized insights.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {insights.map((insight, idx) => (
+              <div key={idx} className="p-4 rounded-2xl bg-[#0b0f17] border border-slate-800 text-xs text-slate-300 font-medium leading-relaxed">
+                💡 {insight}
               </div>
-              <div className="h-72">
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Charts or Empty State */}
+      {transactions.length === 0 ? (
+        <div className="rounded-3xl glass-card p-10 text-center border border-slate-800/80 space-y-4">
+          <div className="mx-auto w-14 h-14 bg-cyan-500/10 text-cyan-400 rounded-2xl flex items-center justify-center text-2xl">
+            📊
+          </div>
+          <h3 className="text-lg font-extrabold text-white">No Transactions Recorded Yet</h3>
+          <p className="text-slate-400 text-xs max-w-md mx-auto">
+            Add your income and expense transactions to unlock real-time cashflow telemetry, spending distribution, and ML forecasts.
+          </p>
+          <Link
+            to="/transactions"
+            className="inline-block rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold px-5 py-2.5 text-xs shadow-md glow-cyan transition"
+          >
+            + Add First Transaction
+          </Link>
+        </div>
+      ) : (
+        /* Recharts Grid */
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="glass-card rounded-3xl p-6 border border-slate-800/80 lg:col-span-2 space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="text-sm font-extrabold text-white">Monthly Cashflow Telemetry</h3>
+              {forecastData?.forecast?.next_month && (
+                <span className="text-xxs font-extrabold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-3 py-1 rounded-full">
+                  🔮 Next Est ({forecastData.forecast.next_month}): {formatCurrency(forecastData.forecast.predicted_amount || forecastData.forecast.predicted_expense || 0)}
+                </span>
+              )}
+            </div>
+            <div className="h-72">
+              {combinedMonthlyData.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-xs text-slate-500 font-medium">
+                  No monthly cashflow data to chart yet.
+                </div>
+              ) : (
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={combinedMonthlyData}>
-                    <XAxis dataKey="month" stroke="#64748b" fontSize={11} tickLine={false} />
-                    <YAxis stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
-                    <Tooltip formatter={(val) => formatCurrency(val)} contentStyle={{ backgroundColor: "#0b0f17", borderColor: "#334155", borderRadius: "12px", color: "#fff" }} />
+                    <XAxis dataKey="month" stroke="#94A3B8" fontSize={11} tickLine={false} />
+                    <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} />
+                    <Tooltip formatter={(val) => formatCurrency(val)} contentStyle={{ backgroundColor: "#111C2E", borderColor: "#263449", borderRadius: "12px", color: "#F8FAFC" }} />
                     <Legend />
-                    <Bar dataKey="income" name="Income" fill="#10b981" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="expense" name="Expenses" fill="#06b6d4" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="income" name="Income" fill="#10B981" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="expense" name="Expenses" fill="#38BDF8" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
-              </div>
+              )}
             </div>
+          </div>
 
-            <div className="glass-card rounded-3xl p-6 border border-slate-800/80 space-y-4 flex flex-col justify-between">
-              <h3 className="text-sm font-extrabold text-white">Category Allocation</h3>
-              <div className="h-56 relative flex items-center justify-center">
+          <div className="glass-card rounded-3xl p-6 border border-slate-800/80 space-y-4 flex flex-col justify-between">
+            <h3 className="text-sm font-extrabold text-white">Category Allocation</h3>
+            <div className="h-56 relative flex items-center justify-center">
+              {categoryData.length === 0 ? (
+                <p className="text-xs text-slate-500 font-medium">No expense categories logged yet.</p>
+              ) : (
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie data={categoryData} cx="50%" cy="50%" innerRadius={55} outerRadius={75} paddingAngle={4} dataKey="value">
@@ -347,19 +333,18 @@ function Dashboard() {
                     <Tooltip formatter={(val) => formatCurrency(val)} contentStyle={{ backgroundColor: "#0b0f17", borderColor: "#334155", borderRadius: "12px", color: "#fff" }} />
                   </PieChart>
                 </ResponsiveContainer>
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xxs font-bold text-slate-400">
-                {categoryData.map((item, idx) => (
-                  <div key={item.name} className="flex items-center gap-1.5 truncate">
-                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: COLORS[idx % COLORS.length] }}></span>
-                    <span className="truncate">{item.name}</span>
-                  </div>
-                ))}
-              </div>
+              )}
             </div>
-
+            <div className="grid grid-cols-2 gap-2 text-xxs font-bold text-slate-400">
+              {categoryData.map((item, idx) => (
+                <div key={item.name} className="flex items-center gap-1.5 truncate">
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: COLORS[idx % COLORS.length] }}></span>
+                  <span className="truncate">{item.name}</span>
+                </div>
+              ))}
+            </div>
           </div>
-        </>
+        </div>
       )}
 
     </div>

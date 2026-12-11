@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { AppDataProvider } from "./context/AppDataContext";
 
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
@@ -8,10 +9,8 @@ import Dashboard from "./pages/Dashboard";
 import Transactions from "./pages/Transactions";
 import Budget from "./pages/Budget";
 import Goals from "./pages/Goals";
-import Learning from "./pages/Learning";
-import Quiz from "./pages/Quiz";
+import Calculators from "./pages/Calculators";
 import Reports from "./pages/Reports";
-import Subscriptions from "./pages/Subscriptions";
 import Assistant from "./pages/Assistant";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -27,15 +26,24 @@ const ProtectedRoute = ({ children }) => {
 
 function App() {
   return (
-    <BrowserRouter>
+    <AppDataProvider>
+      <BrowserRouter>
       <Navbar />
 
-      <main className="min-h-screen bg-[#05070c] text-slate-100 pb-16">
+      <main className="min-h-screen bg-[#0B1220] text-[#F8FAFC] pb-16">
         <Routes>
           {/* Public Routes */}
-          <Route path="/" element={<Home />} />
+          <Route path="/home" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <Assistant />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Protected Routes */}
           <Route
@@ -71,18 +79,10 @@ function App() {
             }
           />
           <Route
-            path="/learning"
+            path="/calculators"
             element={
               <ProtectedRoute>
-                <Learning />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/quiz"
-            element={
-              <ProtectedRoute>
-                <Quiz />
+                <Calculators />
               </ProtectedRoute>
             }
           />
@@ -94,27 +94,13 @@ function App() {
               </ProtectedRoute>
             }
           />
-          <Route
-            path="/subscriptions"
-            element={
-              <ProtectedRoute>
-                <Subscriptions />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/assistant"
-            element={
-              <ProtectedRoute>
-                <Assistant />
-              </ProtectedRoute>
-            }
-          />
+          <Route path="/assistant" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
 
       <Footer />
     </BrowserRouter>
+    </AppDataProvider>
   );
 }
 

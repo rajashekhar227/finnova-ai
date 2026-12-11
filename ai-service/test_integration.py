@@ -14,27 +14,25 @@ from app import (
     classify_transaction,
     detect_anomalies,
     forecast_expenses,
-    search_knowledge,
     detect_subscriptions,
     AnalysisRequest,
     ClassifyRequest,
     AnomalyRequest,
     ForecastRequest,
-    SearchRequest,
     SubscriptionAnalysisRequest,
     TransactionItem
 )
 
 def run_integration_tests():
     print("="*60)
-    print("🚀 FINNOVA AI - END-TO-END MICROSERVICE INTEGRATION TEST")
+    print(" FINNOVA AI - END-TO-END MICROSERVICE INTEGRATION TEST")
     print("="*60)
 
     # 1. Health Check Test
     print("\n[TEST 1] Testing /health Endpoint...")
     health_res = health_check()
     assert health_res["status"] == "healthy", "Health check failed!"
-    print("✅ /health PASSED:", health_res)
+    print(" /health PASSED:", health_res)
 
     # Sample Transactions
     sample_txs = [
@@ -71,20 +69,14 @@ def run_integration_tests():
     assert forecast_res["success"] is True, "Forecast endpoint failed!"
     print("✅ /forecast PASSED! Next Month Est:", forecast_res["forecast"]["next_month"], "Predicted:", forecast_res["forecast"]["predicted_amount"])
 
-    # 6. RAG Knowledge Search Test
-    print("\n[TEST 6] Testing /search-knowledge Endpoint (RAG)...")
-    rag_res = search_knowledge(SearchRequest(query="What is the maximum limit under Section 80C?", limit=2))
-    assert rag_res["success"] is True and len(rag_res["matches"]) > 0, "RAG search failed!"
-    print("✅ /search-knowledge PASSED! Top Match Source:", rag_res["matches"][0]["source"], "Score:", rag_res["matches"][0]["score"])
-
-    # 7. Subscriptions Detection Test
-    print("\n[TEST 7] Testing /subscriptions Endpoint...")
+    # 6. Subscriptions Detection Test
+    print("\n[TEST 6] Testing /subscriptions Endpoint...")
     sub_res = detect_subscriptions(SubscriptionAnalysisRequest(transactions=sample_txs))
     assert sub_res["success"] is True, "Subscriptions detection failed!"
     print("✅ /subscriptions PASSED! Active Subscriptions Found:", len(sub_res["subscriptions"]), "Total Overhead: ₹", sub_res["total_monthly_overhead"])
 
     print("\n" + "="*60)
-    print("🎉 ALL 7 MICROSERVICE INTEGRATION TESTS PASSED 100% SUCCESSFULLY!")
+    print("🎉 ALL 6 MICROSERVICE INTEGRATION TESTS PASSED 100% SUCCESSFULLY!")
     print("="*60)
 
 if __name__ == "__main__":

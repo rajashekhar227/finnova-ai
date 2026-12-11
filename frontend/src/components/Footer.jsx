@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 function Footer() {
   return (
-    <footer className="print:hidden bg-slate-900 text-slate-400 text-xs border-t border-slate-800 mt-20 py-12 px-8">
+    <footer className="print:hidden bg-[#111C2E] text-[#94A3B8] text-xs border-t border-[#263449] mt-20 py-12 px-8">
       <div className="max-w-7xl mx-auto space-y-8">
         
         {/* Top Grid */}
@@ -10,8 +10,8 @@ function Footer() {
           
           {/* Brand Info */}
           <div className="md:col-span-2 space-y-3">
-            <Link to="/" className="text-2xl font-extrabold text-white flex items-center gap-2">
-              <span className="text-indigo-500">FinNova</span> AI
+            <Link to="/" className="text-2xl font-extrabold text-[#F8FAFC] flex items-center gap-2">
+              <span className="text-[#10B981]">FinNova</span> AI
             </Link>
             <p className="text-slate-400 text-xs leading-relaxed max-w-sm">
               An AI-powered personal finance assistant & financial literacy masterclass engine tailored for Indian Rupee (₹) budgeting, Section 80C/80D tax optimization, and wealth compounding.
@@ -23,8 +23,8 @@ function Footer() {
               <span className="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 text-xxs font-bold border border-slate-700">Tailwind CSS v4</span>
               <span className="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 text-xxs font-bold border border-slate-700">Node Express</span>
               <span className="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 text-xxs font-bold border border-slate-700">Python FastAPI</span>
-              <span className="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 text-xxs font-bold border border-slate-700">Gemini 3.6 Flash</span>
-              <span className="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 text-xxs font-bold border border-slate-700">RAG Vector Search</span>
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 text-xxs font-bold border border-slate-700">FinNova AI Core</span>
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 text-xxs font-bold border border-slate-700">Explainable Health Score</span>
             </div>
           </div>
 
@@ -36,18 +36,16 @@ function Footer() {
               <li><Link to="/transactions" className="hover:text-indigo-400 transition">Transactions Tracker</Link></li>
               <li><Link to="/budget" className="hover:text-indigo-400 transition">Category Budgets</Link></li>
               <li><Link to="/goals" className="hover:text-indigo-400 transition">Savings Goals</Link></li>
-              <li><Link to="/subscriptions" className="hover:text-indigo-400 transition">Recurring Subscriptions</Link></li>
             </ul>
           </div>
 
-          {/* Intelligence & Learning Links */}
+          {/* Intelligence & Planning Links */}
           <div className="space-y-3">
-            <h4 className="font-extrabold text-white text-xs uppercase tracking-wider">AI & Learning</h4>
+            <h4 className="font-extrabold text-white text-xs uppercase tracking-wider">AI & Planning</h4>
             <ul className="space-y-2 font-medium">
-              <li><Link to="/learning" className="hover:text-indigo-400 transition">Learning Masterclass Hub</Link></li>
-              <li><Link to="/quiz" className="hover:text-indigo-400 transition">AI-Generated Quizzes</Link></li>
+              <li><Link to="/calculators" className="hover:text-indigo-400 transition">Financial Calculators</Link></li>
               <li><Link to="/reports" className="hover:text-indigo-400 transition">Intelligent Monthly Reports</Link></li>
-              <li><Link to="/assistant" className="hover:text-indigo-400 transition">AI Assistant Chat</Link></li>
+              <li><Link to="/" className="hover:text-indigo-400 transition">AI Advisor Chat</Link></li>
             </ul>
           </div>
 

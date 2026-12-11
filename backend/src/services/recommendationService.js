@@ -1,129 +1,296 @@
 const transactionService = require("./transactionService");
 const healthService = require("./healthService");
 const budgetService = require("./budgetService");
+const goalService = require("./goalService");
+const { detectHybridAnomalies } = require("./anomalyService");
+
+const NON_ESSENTIAL_CATEGORIES = new Set([
+  "shopping",
+  "entertainment",
+  "others",
+  "gift",
+  "travel",
+  "restaurant",
+  "leisure",
+]);
+
+const formatINR = (val) => `₹${Math.round(Math.abs(Number(val) || 0)).toLocaleString("en-IN")}`;
 
 /**
- * Generates personalized financial masterclass & action recommendations based on user financial state.
+ * Generates personalized, impact-ranked financial recommendations in a single
+ * parallel telemetry pass (no duplicate DB queries).
  */
 const generateUserRecommendations = async (userId) => {
   try {
-    const transactions = await transactionService.getAllTransactions(userId);
-    const healthResult = await healthService.calculateHealthScore(userId);
-
     const current = new Date();
     const currentMonth = current.getMonth() + 1;
     const currentYear = current.getFullYear();
 
-    const currentMonthTransactions = transactions.filter((t) => {
+    // Single parallel fetch — avoids redundant DB queries inside healthService
+    const [transactions, budgets, goals] = await Promise.all([
+      transactionService.getAllTransactions(userId),
+      budgetService.getBudgets(userId, currentMonth, currentYear),
+      goalService.getAllGoals(userId),
+    ]);
+
+    const currentMonthTransactions = (transactions || []).filter((t) => {
       const d = new Date(t.date);
       return d.getMonth() + 1 === currentMonth && d.getFullYear() === currentYear;
     });
 
-    const totalIncome = currentMonthTransactions
-      .filter((t) => t.type === "income")
-      .reduce((sum, item) => sum + item.amount, 0);
+    const activeTransactions =
+      currentMonthTransactions.length > 0 ? currentMonthTransactions : transactions || [];
 
-    const totalExpenses = currentMonthTransactions
-      .filter((t) => t.type === "expense")
-      .reduce((sum, item) => sum + item.amount, 0);
+    let totalIncome = 0;
+    let totalExpenses = 0;
+    let nonEssentialExpenses = 0;
+    const spendByCategory = new Map();
+
+    for (const t of activeTransactions) {
+      const amt = Number(t.amount) || 0;
+      if (t.type === "income") {
+        totalIncome += amt;
+      } else if (t.type === "expense") {
+        totalExpenses += amt;
+        const cat = t.category || "Others";
+        const catLower = cat.toLowerCase().trim();
+        spendByCategory.set(cat, (spendByCategory.get(cat) || 0) + amt);
+        if (NON_ESSENTIAL_CATEGORIES.has(catLower)) {
+          nonEssentialExpenses += amt;
+        }
+      }
+    }
 
     const netSavings = totalIncome - totalExpenses;
     const savingsRate = totalIncome > 0 ? (netSavings / totalIncome) * 100 : 0;
-
-    // Calculate non-essential expenses
-    const nonEssentialCategories = new Set(["shopping", "entertainment", "others", "gift", "travel", "restaurant", "leisure"]);
-    const nonEssentialExpenses = currentMonthTransactions
-      .filter((t) => t.type === "expense" && nonEssentialCategories.has((t.category || "").toLowerCase().trim()))
-      .reduce((sum, item) => sum + item.amount, 0);
-
     const nonEssentialRatio = totalExpenses > 0 ? (nonEssentialExpenses / totalExpenses) * 100 : 0;
 
-    const healthScore = healthResult ? healthResult.score : 70;
-    const recommendations = [];
+    // Budget adherence check
+    const exceededBudgets = [];
+    for (const b of budgets || []) {
+      const spent = activeTransactions
+        .filter((t) => t.type === "expense" && (t.category || "").toLowerCase() === (b.category || "").toLowerCase())
+        .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+      if (spent > b.limit) {
+        const overBy = spent - b.limit;
+        const overPct = b.limit > 0 ? Math.round((overBy / b.limit) * 100) : 100;
+        exceededBudgets.push({ category: b.category, spent, limit: b.limit, overBy, overPct });
+      }
+    }
+    exceededBudgets.sort((a, b) => b.overBy - a.overBy);
 
-    // Rule 1: Low Savings Rate (< 20%)
-    if (totalIncome > 0 && savingsRate < 20) {
-      recommendations.push({
-        id: "rec-savings-low",
-        lessonId: "savings-emergency-fund",
-        title: "Emergency Fund: Building a 6-Month Safety Net",
+    // Goal progress check
+    const activeGoals = (goals || []).filter((g) => (g.status || "active") === "active");
+    let averageGoalProgress = 0;
+    if (activeGoals.length > 0) {
+      const sumProgress = activeGoals.reduce(
+        (sum, g) => sum + (g.targetAmount > 0 ? (g.currentAmount / g.targetAmount) * 100 : 0),
+        0
+      );
+      averageGoalProgress = Math.round(sumProgress / activeGoals.length);
+    }
+
+    // In-memory health score computation (zero extra DB calls)
+    const healthResult = healthService.computeHealthScoreBreakdown({
+      totalIncome,
+      totalExpense: totalExpenses,
+      nonEssentialExpenses,
+      totalBudgetsCount: (budgets || []).length,
+      exceededBudgetsCount: exceededBudgets.length,
+      goalsCount: activeGoals.length,
+      averageGoalProgress,
+    });
+    const healthScore = healthResult ? healthResult.score : 70;
+
+    // In-memory Hybrid Isolation Forest anomaly check
+    const formattedForAnomaly = (transactions || []).map((t) => ({
+      id: t._id ? t._id.toString() : "",
+      amount: Number(t.amount) || 0,
+      category: t.category || "Uncategorized",
+      type: t.type || "expense",
+      date: t.date ? new Date(t.date).toISOString() : new Date().toISOString(),
+      description: t.description || "",
+    }));
+    const anomalies = detectHybridAnomalies(formattedForAnomaly);
+
+    // Build scored candidate recommendations
+    const candidates = [];
+
+    // 1. Exceeded Budget Alert
+    if (exceededBudgets.length > 0) {
+      const top = exceededBudgets[0];
+      candidates.push({
+        id: "rec-budget-exceeded",
+        impactScore: top.overPct >= 20 ? 96 : 88,
+        title: `Trim ${top.category} Spend (+${top.overPct}% Over Cap)`,
+        category: "Budgeting",
+        priority: "Critical",
+        impactLabel: `Over by ${formatINR(top.overBy)}`,
+        targetRoute: "/budget",
+        reason: `You spent ${formatINR(top.spent)} against a ${formatINR(top.limit)} ${top.category} budget${exceededBudgets.length > 1 ? ` (${exceededBudgets.length} budgets exceeded)` : ""}.`,
+        actionText: "Adjust Budget",
+      });
+    }
+
+    // 2. Hybrid Anomaly Alert
+    if (anomalies.length > 0) {
+      const highest = [...anomalies].sort((a, b) => (b.riskScore || 0) - (a.riskScore || 0))[0];
+      candidates.push({
+        id: "rec-anomaly-review",
+        impactScore: highest.severity === "high" ? 93 : 84,
+        title: `Review ${anomalies.length} Unusual Transaction${anomalies.length > 1 ? "s" : ""}`,
+        category: "Anomaly Alert",
+        priority: highest.severity === "high" ? "Critical" : "High",
+        impactLabel: `${highest.riskScore || 75}/100 Risk`,
+        targetRoute: "/transactions",
+        reason: `Top flag: ${formatINR(highest.amount)} in ${highest.category} (${(highest.signals || []).join(", ") || "outlier detected"}).`,
+        actionText: "Inspect Ledger",
+      });
+    }
+
+    // 3. Negative Cashflow or Missing Income
+    if (totalIncome > 0 && netSavings < 0) {
+      candidates.push({
+        id: "rec-negative-cashflow",
+        impactScore: 91,
+        title: "Close Your Monthly Cashflow Deficit",
+        category: "Cashflow",
+        priority: "Critical",
+        impactLabel: `${formatINR(netSavings)} Deficit`,
+        targetRoute: "/transactions",
+        reason: `Expenses (${formatINR(totalExpenses)}) exceeded income (${formatINR(totalIncome)}) by ${formatINR(netSavings)}. Cut discretionary items first.`,
+        actionText: "Review Expenses",
+      });
+    } else if (totalIncome === 0 && totalExpenses > 0) {
+      candidates.push({
+        id: "rec-log-income",
+        impactScore: 79,
+        title: "Log Monthly Income for Accurate Scoring",
+        category: "Cashflow",
+        priority: "High",
+        impactLabel: "Unlock +30 Pts",
+        targetRoute: "/transactions",
+        reason: `You have ${formatINR(totalExpenses)} in expenses but no income logged this period, capping your Savings Health Score at 0/30.`,
+        actionText: "Add Income",
+      });
+    }
+
+    // 4. Highest Non-Essential Category Optimization
+    let topNonEssentialCat = null;
+    let topNonEssentialAmt = 0;
+    for (const [cat, amt] of spendByCategory.entries()) {
+      if (NON_ESSENTIAL_CATEGORIES.has(cat.toLowerCase().trim()) && amt > topNonEssentialAmt) {
+        topNonEssentialAmt = amt;
+        topNonEssentialCat = cat;
+      }
+    }
+    if (nonEssentialRatio > 30 && topNonEssentialCat) {
+      const potentialMonthlySave = Math.round(topNonEssentialAmt * 0.2);
+      candidates.push({
+        id: "rec-wants-top-cat",
+        impactScore: nonEssentialRatio > 50 ? 86 : 78,
+        title: `Curb ${topNonEssentialCat} Wants (${Math.round(nonEssentialRatio)}% Discretionary)`,
+        category: "Spending",
+        priority: nonEssentialRatio > 50 ? "High" : "Medium",
+        impactLabel: `Save ${formatINR(potentialMonthlySave)}/mo`,
+        targetRoute: "/transactions",
+        reason: `${topNonEssentialCat} is your top discretionary drain at ${formatINR(topNonEssentialAmt)}. A 20% trim saves ${formatINR(potentialMonthlySave)}/mo.`,
+        actionText: "Analyze Category",
+      });
+    }
+
+    // 5. Low Savings Rate (< 20%)
+    if (totalIncome > 0 && savingsRate >= 0 && savingsRate < 20) {
+      const neededFor20Pct = Math.max(0, Math.ceil(0.2 * totalIncome - netSavings));
+      candidates.push({
+        id: "rec-savings-gap",
+        impactScore: 77,
+        title: "Reach the 20% Monthly Savings Benchmark",
         category: "Savings",
         priority: "High",
-        badgeColor: "rose",
-        reason: `Your current monthly savings rate is ${Math.max(0, Math.round(savingsRate))}%. Build an emergency reserve to protect against unforeseen expenses.`,
-        actionText: "Build Safety Cushion"
+        impactLabel: `+${formatINR(neededFor20Pct)}/mo Needed`,
+        targetRoute: "/calculators",
+        reason: `Your savings rate is ${Math.round(savingsRate)}%. Saving ${formatINR(neededFor20Pct)} more per month unlocks a higher Health Score tier.`,
+        actionText: "Plan Savings",
       });
     }
 
-    // Rule 2: High Non-Essential Spending (> 40%)
-    if (nonEssentialRatio > 40) {
-      recommendations.push({
-        id: "rec-wants-high",
-        lessonId: "budgeting-50-30-20",
-        title: "Budgeting 101: The 50/30/20 Rule",
+    // 6. Missing Monthly Budgets
+    if ((budgets || []).length === 0 && totalExpenses > 0) {
+      candidates.push({
+        id: "rec-set-budgets",
+        impactScore: 74,
+        title: "Set Category Caps to Unlock +10 Health Pts",
         category: "Budgeting",
-        priority: "High",
-        badgeColor: "amber",
-        reason: `${Math.round(nonEssentialRatio)}% of your expenses this month went to non-essential wants. Use the 50/30/20 rule to balance your spending.`,
-        actionText: "Optimize Budget"
-      });
-    }
-
-    // Rule 3: Low Financial Health Score (< 60)
-    if (healthScore < 60) {
-      recommendations.push({
-        id: "rec-health-low",
-        lessonId: "loans-cibil-emi-management",
-        title: "Demystifying EMIs & Improving Credit (CIBIL) Score",
-        category: "Loans",
-        priority: "Critical",
-        badgeColor: "rose",
-        reason: `Your Financial Health Score is ${healthScore}/100. Learn how timely EMI management and credit score strategies can boost your rating.`,
-        actionText: "Boost Credit Score"
-      });
-    }
-
-    // Rule 4: High Salary/Income (> ₹62,500/mo -> ~₹7.5L/yr) - Tax Optimization
-    if (totalIncome >= 60000 || totalExpenses >= 50000) {
-      recommendations.push({
-        id: "rec-tax-savings",
-        lessonId: "taxes-80c-80d-mastery",
-        title: "Mastering Section 80C & 80D Tax Deductions",
-        category: "Taxes",
         priority: "Medium",
-        badgeColor: "indigo",
-        reason: "You are in an eligible tax bracket! Claim up to ₹1.5 Lakhs u/s 80C and ₹25,000 u/s 80D to save on annual taxes.",
-        actionText: "Save Tax Now"
+        impactLabel: "+10 Health Pts",
+        targetRoute: "/budget",
+        reason: "No monthly category budgets are configured yet. Setting limits for top categories improves budget adherence scoring.",
+        actionText: "Create Budgets",
       });
     }
 
-    // Rule 5: High Savings Rate (> 30%) - Wealth Compounding
-    if (savingsRate >= 30) {
-      recommendations.push({
-        id: "rec-sip-wealth",
-        lessonId: "investments-sip-power",
-        title: "SIP vs Lump Sum: Power of Rupee Cost Averaging",
+    // 7. Missing or Low-Progress Goals
+    if (activeGoals.length === 0) {
+      const targetEmergency = Math.max(30000, Math.round((totalExpenses || 15000) * 3));
+      candidates.push({
+        id: "rec-create-goal",
+        impactScore: 72,
+        title: "Create a 3-Month Emergency Fund Goal",
+        category: "Goals",
+        priority: "Medium",
+        impactLabel: `Target ${formatINR(targetEmergency)}`,
+        targetRoute: "/goals",
+        reason: "You have no active savings goals. Adding and funding an Emergency Fund goal boosts your Goal Progress score up to 20/20.",
+        actionText: "Set Goal",
+      });
+    } else if (averageGoalProgress < 50) {
+      candidates.push({
+        id: "rec-boost-goal",
+        impactScore: 68,
+        title: `Accelerate Your ${activeGoals.length} Active Goal${activeGoals.length > 1 ? "s" : ""}`,
+        category: "Goals",
+        priority: "Medium",
+        impactLabel: `${averageGoalProgress}% Funded`,
+        targetRoute: "/goals",
+        reason: `Your active goals average ${averageGoalProgress}% completion. Raising average funding past 50% adds +5 to +10 Health Score points.`,
+        actionText: "Fund Goals",
+      });
+    }
+
+    // 8. Healthy Surplus -> SIP Compounding
+    if (totalIncome > 0 && savingsRate >= 25 && netSavings > 0) {
+      const suggestedSip = Math.round(netSavings * 0.6);
+      candidates.push({
+        id: "rec-sip-surplus",
+        impactScore: 69,
+        title: `Deploy ${formatINR(suggestedSip)}/mo Surplus into SIPs`,
         category: "Investments",
         priority: "High",
-        badgeColor: "emerald",
-        reason: `Excellent job! You maintain a strong ${Math.round(savingsRate)}% savings rate. Put your surplus cash flow into market-linked SIPs to compound wealth.`,
-        actionText: "Start Compounding"
+        impactLabel: `${Math.round(savingsRate)}% Savings Rate`,
+        targetRoute: "/calculators",
+        reason: `You saved ${formatINR(netSavings)} (${Math.round(savingsRate)}%) this period. Automating ${formatINR(suggestedSip)}/mo into an index SIP compounds long-term wealth.`,
+        actionText: "Simulate SIP",
       });
     }
 
-    // Default Baseline Recommendation if empty or few recommendations
-    if (recommendations.length < 2) {
-      recommendations.push({
-        id: "rec-retirement-fire",
-        lessonId: "retirement-nps-epf-fire",
-        title: "Retirement & Compounding: NPS, EPF, & FIRE Movement",
-        category: "Retirement",
-        priority: "Normal",
-        badgeColor: "indigo",
-        reason: "Learn the 25x Rule and 4% withdrawal strategy to achieve long-term financial independence early.",
-        actionText: "Explore FIRE Plan"
+    // 9. Tax Optimization (only when actual income is >= ₹60,000/mo)
+    if (totalIncome >= 60000) {
+      candidates.push({
+        id: "rec-tax-80c",
+        impactScore: 62,
+        title: "Optimize Section 80C & 80D Tax Deductions",
+        category: "Taxes",
+        priority: "Medium",
+        impactLabel: "Up to ₹1.75L Deduction",
+        targetRoute: "/calculators",
+        reason: `With ${formatINR(totalIncome)}/mo income, utilizing ₹1.5L u/s 80C (ELSS/PPF) and ₹25k u/s 80D significantly lowers taxable income.`,
+        actionText: "Calculate Tax",
       });
     }
+
+    // Rank by impactScore descending and return top 3 unique recommendations
+    candidates.sort((a, b) => b.impactScore - a.impactScore);
 
     return {
       success: true,
@@ -132,9 +299,11 @@ const generateUserRecommendations = async (userId) => {
         totalExpenses,
         savingsRate: Math.round(savingsRate),
         nonEssentialRatio: Math.round(nonEssentialRatio),
-        healthScore
+        healthScore,
+        anomalyCount: anomalies.length,
+        exceededBudgetsCount: exceededBudgets.length,
       },
-      recommendations: recommendations.slice(0, 3) // Return top 3 tailored recommendations
+      recommendations: candidates.slice(0, 3),
     };
   } catch (error) {
     console.error("Error generating smart recommendations:", error.message);
@@ -143,5 +312,5 @@ const generateUserRecommendations = async (userId) => {
 };
 
 module.exports = {
-  generateUserRecommendations
+  generateUserRecommendations,
 };

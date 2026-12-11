@@ -8,14 +8,14 @@ function Home() {
   const webTools = [
     {
       id: "assistant",
-      title: "RAG AI Assistant",
+      title: "AI Financial Advisor",
       category: "ml",
-      desc: "Natural language financial advisor powered by RAG vector retrieval & Indian tax knowledge base.",
+      desc: "Conversational personal finance advisor grounded in your live income, spending, and budget data.",
       icon: "🤖",
-      tag: "VECTOR SEARCH",
-      color: "border-cyan-500/30 text-cyan-300 bg-cyan-500/10",
-      path: "/assistant",
-      metrics: "Vector Index Active"
+      tag: "AI ADVISOR",
+      color: "border-emerald-500/30 text-emerald-300 bg-emerald-500/10",
+      path: "/",
+      metrics: "Live Context Sync"
     },
     {
       id: "anomaly",
@@ -51,26 +51,15 @@ function Home() {
       metrics: "Category Cap Guard"
     },
     {
-      id: "masterclasses",
-      title: "Literacy & Compounding Calculators",
+      id: "calculators",
+      title: "Financial Calculators",
       category: "calculators",
-      desc: "Interactive tools for SIP compounding, EMI calculation, emergency funds & tax regime optimization.",
-      icon: "🎓",
-      tag: "LITERACY HUB",
+      desc: "Interactive tools for Loan EMI, SIP, Compound Interest, Monthly Budget, Savings Targets & Income Tax.",
+      icon: "🧮",
+      tag: "CALCULATORS",
       color: "border-pink-500/30 text-pink-300 bg-pink-500/10",
-      path: "/learning",
-      metrics: "6 Interactive Modules"
-    },
-    {
-      id: "subscriptions",
-      title: "Subscription Manager",
-      category: "automation",
-      desc: "Automated recurring merchant bill scanner flagging duplicate services & due date alerts.",
-      icon: "💳",
-      tag: "BILL AUDITOR",
-      color: "border-indigo-500/30 text-indigo-300 bg-indigo-500/10",
-      path: "/subscriptions",
-      metrics: "Auto-recurring Audit"
+      path: "/calculators",
+      metrics: "6 Interactive Calculators"
     },
     {
       id: "reports",
@@ -82,17 +71,6 @@ function Home() {
       color: "border-sky-500/30 text-sky-300 bg-sky-500/10",
       path: "/reports",
       metrics: "Executive PDF Ready"
-    },
-    {
-      id: "quiz",
-      title: "AI Interactive Quizzes",
-      category: "ml",
-      desc: "Dynamic financial knowledge quiz engine with instant step player & detailed AI explanations.",
-      icon: "✍️",
-      tag: "GEMINI 3.6",
-      color: "border-purple-500/30 text-purple-300 bg-purple-500/10",
-      path: "/quiz",
-      metrics: "Adaptive Questioning"
     },
     {
       id: "goals",
@@ -136,7 +114,7 @@ function Home() {
             <span className="text-gradient-cyan font-semibold">Automated AI & ML Tools</span>
           </h1>
           <p className="text-slate-300 text-sm sm:text-base lg:text-lg max-w-2xl mx-auto font-normal leading-relaxed tracking-normal">
-            FinNova AI integrates real-time expense analytics, Scikit-Learn anomaly detection, RAG vector tax intelligence, and interactive wealth calculators into a unified luxury experience.
+            FinNova AI integrates real-time expense analytics, ML anomaly detection, explainable health diagnostics, and interactive wealth calculators into a unified experience.
           </p>
         </div>
 
@@ -174,15 +152,15 @@ function Home() {
             <p className="text-xxs font-semibold text-slate-400 uppercase tracking-wider">Automated ML Audits</p>
           </div>
           <div className="glass-panel-luxury p-4 rounded-2xl border border-white/5 space-y-1">
-            <p className="text-2xl sm:text-3xl font-heading font-medium text-cyan-400">RAG Vector</p>
-            <p className="text-xxs font-semibold text-slate-400 uppercase tracking-wider">Tax Knowledge Base</p>
+            <p className="text-2xl sm:text-3xl font-heading font-medium text-emerald-400">Naive Bayes</p>
+            <p className="text-xxs font-semibold text-slate-400 uppercase tracking-wider">Auto-Categorization</p>
           </div>
           <div className="glass-panel-luxury p-4 rounded-2xl border border-white/5 space-y-1">
             <p className="text-2xl sm:text-3xl font-heading font-medium text-violet-400">0 - 100</p>
             <p className="text-xxs font-semibold text-slate-400 uppercase tracking-wider">Health Diagnostic Engine</p>
           </div>
           <div className="glass-panel-luxury p-4 rounded-2xl border border-white/5 space-y-1">
-            <p className="text-2xl sm:text-3xl font-heading font-medium text-emerald-400">Gemini 3.6</p>
+            <p className="text-2xl sm:text-3xl font-heading font-medium text-emerald-400">FinNova AI</p>
             <p className="text-xxs font-semibold text-slate-400 uppercase tracking-wider">AI Intelligence Active</p>
           </div>
         </div>

@@ -13,7 +13,6 @@ const dashboardRoutes = require("./routes/dashboardRoutes");
 const aiRoutes = require("./routes/aiRoutes");
 const recommendationRoutes = require("./routes/recommendationRoutes");
 const reportRoutes = require("./routes/reportRoutes");
-const subscriptionRoutes = require("./routes/subscriptionRoutes");
 
 const app = express();
 
@@ -30,7 +29,6 @@ app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/ai", aiRoutes);
 app.use("/api/recommendations", recommendationRoutes);
 app.use("/api/reports", reportRoutes);
-app.use("/api/subscriptions", subscriptionRoutes);
 
 // Test route
 app.get("/", (req, res) => {
@@ -43,7 +41,7 @@ const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
   await connectDB();
-  app.listen(PORT, () => {
+  app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
 };

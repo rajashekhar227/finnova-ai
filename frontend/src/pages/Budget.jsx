@@ -1,8 +1,10 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { API_BASE_URL } from "../api/config";
+import { useAppData } from "../context/AppDataContext";
 
 function Budget() {
+  const { invalidateFinancialCaches } = useAppData();
   const [budgets, setBudgets] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [category, setCategory] = useState("Food");
@@ -130,6 +132,7 @@ function Budget() {
       if (response.data.success) {
         setSuccess("Budget limit set successfully!");
         setLimit("");
+        invalidateFinancialCaches();
         // Reload list
         fetchData();
       }
@@ -153,6 +156,7 @@ function Budget() {
       if (response.data.success) {
         setSuccess("Budget limit removed successfully!");
         setBudgets(budgets.filter((b) => b._id !== id));
+        invalidateFinancialCaches();
       }
     } catch (err) {
       setError("Failed to delete budget limit");
@@ -160,20 +164,20 @@ function Budget() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-8">
+    <div className="max-w-6xl mx-auto space-y-8 px-4 sm:px-6 pt-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-6">
         <div>
-          <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">Category Budgets</h1>
-          <p className="mt-2 text-slate-500">Set limits and track utilization metrics per month.</p>
+          <h1 className="text-3xl sm:text-4xl font-black text-[#F8FAFC] tracking-tight">Category Budgets</h1>
+          <p className="mt-2 text-[#94A3B8]">Set limits and track utilization metrics per month.</p>
         </div>
 
         {/* Date Selector controls */}
-        <div className="flex gap-3 bg-white border border-slate-100 p-2 rounded-xl shadow-sm w-fit">
+        <div className="flex gap-3 bg-[#17263B] border border-[#263449] p-2 rounded-xl shadow-sm w-fit">
           <select
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
-            className="px-3 py-1.5 rounded-lg text-sm bg-slate-50 border border-slate-100 text-slate-900 font-semibold outline-none cursor-pointer"
+            className="px-3 py-1.5 rounded-lg text-sm bg-[#111C2E] border border-[#263449] text-[#F8FAFC] font-semibold outline-none cursor-pointer"
           >
             {months.map((m) => (
               <option key={m.value} value={m.value}>
@@ -185,7 +189,7 @@ function Budget() {
           <select
             value={selectedYear}
             onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-            className="px-3 py-1.5 rounded-lg text-sm bg-slate-50 border border-slate-100 text-slate-900 font-semibold outline-none cursor-pointer"
+            className="px-3 py-1.5 rounded-lg text-sm bg-[#111C2E] border border-[#263449] text-[#F8FAFC] font-semibold outline-none cursor-pointer"
           >
             {years.map((y) => (
               <option key={y} value={y}>
@@ -198,27 +202,27 @@ function Budget() {
 
       {/* Notifications */}
       {error && (
-        <div className="rounded-xl bg-rose-50 border border-rose-100 p-4 text-rose-600 text-sm font-medium">
+        <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-4 text-rose-300 text-sm font-medium">
           {error}
         </div>
       )}
       {success && (
-        <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-4 text-emerald-600 text-sm font-medium">
+        <div className="rounded-xl bg-[#10B981]/15 border border-[#10B981]/35 p-4 text-[#34D399] text-sm font-medium">
           {success}
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Budget Setting Form */}
-        <div className="rounded-2xl bg-white p-6 shadow-sm border border-slate-100 h-fit space-y-6">
-          <h2 className="text-2xl font-bold text-slate-800">Set Category Limit</h2>
+        <div className="rounded-2xl bg-[#17263B] p-6 shadow-lg border border-[#263449] h-fit space-y-6">
+          <h2 className="text-2xl font-bold text-[#F8FAFC]">Set Category Limit</h2>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-1">Select Category</label>
+              <label className="block text-sm font-semibold text-[#F8FAFC] mb-1">Select Category</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-4 py-2 text-slate-900 font-medium focus:border-indigo-500 focus:outline-none bg-white cursor-pointer"
+                className="w-full rounded-lg border border-[#263449] px-4 py-2 text-[#F8FAFC] font-medium focus:border-[#10B981] focus:outline-none bg-[#111C2E] cursor-pointer"
               >
                 {categories.map((cat) => (
                   <option key={cat} value={cat}>
@@ -229,26 +233,26 @@ function Budget() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-1">Monthly Limit (₹)</label>
+              <label className="block text-sm font-semibold text-[#F8FAFC] mb-1">Monthly Limit (₹)</label>
               <input
                 type="number"
                 required
                 value={limit}
                 onChange={(e) => setLimit(e.target.value)}
                 placeholder="Limit amount e.g. 5000"
-                className="w-full rounded-lg border border-slate-200 px-4 py-2 text-slate-900 font-medium focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-lg border border-[#263449] bg-[#111C2E] px-4 py-2 text-[#F8FAFC] placeholder:text-[#94A3B8] font-medium focus:border-[#10B981] focus:outline-none"
               />
             </div>
 
             <div className="pt-2">
-              <p className="text-xs text-slate-400">
-                This limit will be applied specifically to <strong>{months.find((m) => m.value === selectedMonth)?.name} {selectedYear}</strong>.
+              <p className="text-xs text-[#94A3B8]">
+                This limit will be applied specifically to <strong className="text-[#F8FAFC]">{months.find((m) => m.value === selectedMonth)?.name} {selectedYear}</strong>.
               </p>
             </div>
 
             <button
               type="submit"
-              className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 font-semibold text-white hover:bg-indigo-700 transition duration-200 cursor-pointer"
+              className="w-full rounded-lg bg-[#10B981] hover:bg-[#34D399] px-4 py-2.5 font-bold text-[#0B1220] transition duration-200 cursor-pointer glow-emerald"
             >
               Apply Limit
             </button>
@@ -256,15 +260,15 @@ function Budget() {
         </div>
 
         {/* Budget Progress Lists */}
-        <div className="rounded-2xl bg-white p-6 shadow-sm border border-slate-100 lg:col-span-2 space-y-6">
-          <h2 className="text-2xl font-bold text-slate-800">
+        <div className="rounded-2xl bg-[#17263B] p-6 shadow-lg border border-[#263449] lg:col-span-2 space-y-6">
+          <h2 className="text-2xl font-bold text-[#F8FAFC]">
             Limits for {months.find((m) => m.value === selectedMonth)?.name} {selectedYear}
           </h2>
 
           {loading ? (
-            <p className="text-center text-slate-500 py-10 font-semibold">Loading budget records...</p>
+            <p className="text-center text-[#94A3B8] py-10 font-semibold">Loading budget records...</p>
           ) : budgets.length === 0 ? (
-            <div className="text-center py-12 text-slate-400 space-y-3">
+            <div className="text-center py-12 text-[#94A3B8] space-y-3">
               <span className="text-3xl block">📋</span>
               <p>No budget limits configured for this month.</p>
               <p className="text-xs">Use the panel on the left to set custom category limits.</p>
@@ -273,29 +277,28 @@ function Budget() {
             <div className="space-y-6">
               {budgets.map((b) => {
                 const spent = getSpentAmount(b.category);
-                const percent = Math.min(Math.round((spent / b.limit) * 100), 150); // cap visual width
+                const percent = Math.min(Math.round((spent / b.limit) * 100), 150);
                 const displayPercent = Math.round((spent / b.limit) * 100);
                 const isOverBudget = spent > b.limit;
 
-                // Color coding for progress bars
-                let progressColor = "bg-emerald-500";
-                let textBadgeColor = "bg-emerald-50 text-emerald-700 border border-emerald-100";
+                let progressColor = "bg-[#10B981]";
+                let textBadgeColor = "bg-[#10B981]/15 text-[#34D399] border border-[#10B981]/30";
                 
                 if (displayPercent > 90) {
                   progressColor = "bg-rose-500";
-                  textBadgeColor = "bg-rose-50 text-rose-700 border border-rose-100";
+                  textBadgeColor = "bg-rose-500/15 text-rose-300 border border-rose-500/30";
                 } else if (displayPercent > 70) {
                   progressColor = "bg-amber-500";
-                  textBadgeColor = "bg-amber-50 text-amber-700 border border-amber-100";
+                  textBadgeColor = "bg-amber-500/15 text-amber-300 border border-amber-500/30";
                 }
 
                 return (
-                  <div key={b._id} className="p-4 rounded-xl border border-slate-100 hover:shadow-sm transition space-y-3 bg-slate-50/50">
+                  <div key={b._id} className="p-4 rounded-xl border border-[#263449] hover:border-[#10B981]/40 transition space-y-3 bg-[#111C2E]">
                     <div className="flex justify-between items-start">
                       <div>
-                        <h4 className="text-lg font-bold text-slate-800">{b.category}</h4>
-                        <p className="text-xs text-slate-400 mt-0.5">
-                          Spent: <strong>₹{spent.toLocaleString()}</strong> of ₹{b.limit.toLocaleString()}
+                        <h4 className="text-lg font-bold text-[#F8FAFC]">{b.category}</h4>
+                        <p className="text-xs text-[#94A3B8] mt-0.5">
+                          Spent: <strong className="text-[#F8FAFC]">₹{spent.toLocaleString()}</strong> of ₹{b.limit.toLocaleString()}
                         </p>
                       </div>
 
@@ -306,7 +309,7 @@ function Budget() {
                         
                         <button
                           onClick={() => handleDelete(b._id)}
-                          className="text-slate-400 hover:text-rose-600 transition cursor-pointer"
+                          className="text-[#94A3B8] hover:text-rose-400 transition cursor-pointer"
                           title="Remove Budget"
                         >
                           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -317,7 +320,7 @@ function Budget() {
                     </div>
 
                     {/* Progress Bar background */}
-                    <div className="w-full bg-slate-200 h-3.5 rounded-full overflow-hidden">
+                    <div className="w-full bg-[#0B1220] h-3.5 rounded-full overflow-hidden border border-[#263449]">
                       <div
                         className={`h-full ${progressColor} transition-all duration-500 rounded-full`}
                         style={{ width: `${Math.min(percent, 100)}%` }}
@@ -325,7 +328,7 @@ function Budget() {
                     </div>
 
                     {/* Description message */}
-                    <div className="flex justify-between text-xs text-slate-500">
+                    <div className="flex justify-between text-xs text-[#94A3B8]">
                       <span>Remaining: ₹{Math.max(b.limit - spent, 0).toLocaleString()}</span>
                       {isOverBudget && (
                         <span className="text-rose-600 font-bold">⚠️ Exceeded by ₹{(spent - b.limit).toLocaleString()}</span>

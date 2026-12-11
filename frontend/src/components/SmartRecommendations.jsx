@@ -1,43 +1,10 @@
-import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import axios from "axios";
-import { API_BASE_URL } from "../api/config";
+import { useAppData } from "../context/AppDataContext";
 
 function SmartRecommendations() {
   const navigate = useNavigate();
-  const [recommendations, setRecommendations] = useState([]);
-  const [metrics, setMetrics] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  const getAuthConfig = () => {
-    const token = localStorage.getItem("token");
-    return {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    };
-  };
-
-  const fetchRecommendations = async () => {
-    try {
-      setIsLoading(true);
-      const res = await axios.get(`${API_BASE_URL}/api/recommendations`, getAuthConfig());
-      if (res.data.success) {
-        setRecommendations(res.data.recommendations || []);
-        setMetrics(res.data.metricsSummary || null);
-      }
-    } catch (err) {
-      console.error("Failed to fetch smart recommendations:", err);
-      setError("Unable to load smart recommendations.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchRecommendations();
-  }, []);
+  const { dashboardState } = useAppData();
+  const { recommendations, recMetrics: metrics, loading: isLoading } = dashboardState;
 
   const getBadgeStyle = (priority) => {
     switch (priority) {
@@ -61,7 +28,7 @@ function SmartRecommendations() {
     );
   }
 
-  if (error || recommendations.length === 0) return null;
+  if (recommendations.length === 0) return null;
 
   return (
     <div className="rounded-3xl glass-card p-6 sm:p-8 border border-cyan-500/20 shadow-xl space-y-6 relative overflow-hidden">
@@ -98,16 +65,16 @@ function SmartRecommendations() {
         {recommendations.map((rec) => (
           <div
             key={rec.id}
-            onClick={() => navigate(`/learning`)}
+            onClick={() => navigate(rec.targetRoute || "/calculators")}
             className="group glass-card glass-card-hover rounded-2xl p-5 border border-slate-800/80 shadow-sm transition duration-200 flex flex-col justify-between cursor-pointer space-y-3"
           >
             <div className="space-y-2">
-              <div className="flex justify-between items-center">
+              <div className="flex justify-between items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full text-xxs font-extrabold uppercase tracking-wider bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
                   {rec.category}
                 </span>
                 <span className={`px-2.5 py-0.5 rounded-full text-xxs font-extrabold border ${getBadgeStyle(rec.priority)}`}>
-                  {rec.priority} Priority
+                  {rec.impactLabel || `${rec.priority} Priority`}
                 </span>
               </div>
 

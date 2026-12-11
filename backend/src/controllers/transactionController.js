@@ -1,4 +1,5 @@
 const transactionService = require("../services/transactionService");
+const { classifyTransactionText, learnCategoryFeedback } = require("../services/classifierService");
 
 const getTransactions = async (req, res) => {
   try {
@@ -44,14 +45,38 @@ const getTransaction = async (req, res) => {
 
 const createTransaction = async (req, res) => {
   try {
+    const payload = { ...req.body };
+    const originalCategory = payload.category;
+    let autoCorrected = false;
+
+    if (payload.description && payload.description.trim()) {
+      const mlResult = classifyTransactionText(
+        payload.description,
+        payload.type || "expense"
+      );
+      if (mlResult.matched && mlResult.confidence >= 0.2) {
+        if (
+          originalCategory &&
+          originalCategory.toLowerCase() !== mlResult.category.toLowerCase()
+        ) {
+          autoCorrected = true;
+        }
+        payload.category = mlResult.category;
+      }
+    }
+
     const transaction = await transactionService.createTransaction(
       req.user.id,
-      req.body
+      payload
     );
 
     res.status(201).json({
       success: true,
-      message: "Transaction created successfully",
+      message: autoCorrected
+        ? `Transaction added & category auto-corrected from ${originalCategory} to ${transaction.category} by ML.`
+        : "Transaction created successfully",
+      autoCorrected,
+      originalCategory,
       data: transaction,
     });
   } catch (error) {
@@ -75,6 +100,11 @@ const updateTransaction = async (req, res) => {
         success: false,
         message: "Transaction not found",
       });
+    }
+
+    // Active-learning feedback: incrementally update Naive Bayes on user category correction
+    if (req.body.category && transaction.description) {
+      learnCategoryFeedback(transaction.description, transaction.category, transaction.type);
     }
 
     res.json({
@@ -102,6 +132,11 @@ const deleteTransaction = async (req, res) => {
         success: false,
         message: "Transaction not found",
       });
+    }
+
+    // Active-learning feedback: incrementally update Naive Bayes on user category correction
+    if (req.body.category && transaction.description) {
+      learnCategoryFeedback(transaction.description, transaction.category, transaction.type);
     }
 
     res.json({

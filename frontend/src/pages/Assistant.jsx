@@ -1,31 +1,26 @@
 import { useState, useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
 import axios from "axios";
 import { API_BASE_URL } from "../api/config";
+import { useAppData } from "../context/AppDataContext";
 
 function Assistant() {
-  const [messages, setMessages] = useState([
-    {
-      sender: "assistant",
-      text: "Namaste! I am your FinNova AI Assistant. 🪙\n\nHow can I help you improve your financial literacy, optimize your monthly budget, or learn about savings strategies today?",
-      timestamp: new Date(),
-    },
-  ]);
+  const {
+    chatMessages: messages,
+    setChatMessages: setMessages,
+    resetChatMessages,
+    chatContext: contextData,
+    fetchChatContext,
+  } = useAppData();
+
   const [inputMessage, setInputMessage] = useState("");
   const [useContext, setUseContext] = useState(true);
+  const [showJsonPreview, setShowJsonPreview] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Live financial context state to display in sidebar
-  const [contextData, setContextData] = useState({
-    balance: 0,
-    totalIncome: 0,
-    totalExpenses: 0,
-    budgets: [],
-    healthScore: null,
-    loading: true,
-  });
-
-  const chatEndRef = useRef(null);
+  const messagesContainerRef = useRef(null);
+  const hasMountedRef = useRef(false);
 
   const getAuthConfig = () => {
     const token = localStorage.getItem("token");
@@ -36,77 +31,20 @@ function Assistant() {
     };
   };
 
-  // Fetch live context stats to show user what the AI sees
-  const fetchLiveContext = async () => {
-    try {
-      setContextData((prev) => ({ ...prev, loading: true }));
-      const token = localStorage.getItem("token");
-      const config = {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      };
-      const current = new Date();
-      const month = current.getMonth() + 1;
-      const year = current.getFullYear();
+  useEffect(() => {
+    fetchChatContext();
+  }, [fetchChatContext]);
 
-      const [txRes, budgetRes, healthRes] = await Promise.allSettled([
-        axios.get(`${API_BASE_URL}/api/transactions`, config),
-        axios.get(`${API_BASE_URL}/api/budgets?month=${month}&year=${year}`, config),
-        axios.get(`${API_BASE_URL}/api/dashboard/health-score`, config),
-      ]);
-
-      let transactions = [];
-      let budgets = [];
-      let healthScore = null;
-
-      if (txRes.status === "fulfilled" && txRes.value.data.success) {
-        transactions = txRes.value.data.data;
-      }
-      if (budgetRes.status === "fulfilled" && budgetRes.value.data.success) {
-        budgets = budgetRes.value.data.data;
-      }
-      if (healthRes.status === "fulfilled" && healthRes.value.data.success) {
-        healthScore = healthRes.value.data.data?.score;
-      }
-
-      // Compute income/expenses
-      const currentMonthTransactions = transactions.filter((t) => {
-        const d = new Date(t.date);
-        return d.getMonth() + 1 === month && d.getFullYear() === year;
-      });
-
-      const totalIncome = currentMonthTransactions
-        .filter((t) => t.type === "income")
-        .reduce((sum, item) => sum + item.amount, 0);
-
-      const totalExpenses = currentMonthTransactions
-        .filter((t) => t.type === "expense")
-        .reduce((sum, item) => sum + item.amount, 0);
-
-      const balance = totalIncome - totalExpenses;
-
-      setContextData({
-        balance,
-        totalIncome,
-        totalExpenses,
-        budgets: budgets.map((b) => ({ category: b.category, limit: b.limit })),
-        healthScore,
-        loading: false,
-      });
-    } catch (err) {
-      console.error("Failed to fetch live context stats for panel:", err);
-      setContextData((prev) => ({ ...prev, loading: false }));
+  // Auto scroll only inside the chat messages container (never jump the outer page)
+  useEffect(() => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      container.scrollTop = container.scrollHeight;
+      return;
     }
-  };
-
-  useEffect(() => {
-    fetchLiveContext();
-  }, []);
-
-  // Auto scroll to latest message
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
   }, [messages, isLoading]);
 
   const handleSendMessage = async (textToSend) => {
@@ -126,8 +64,6 @@ function Assistant() {
     setIsLoading(true);
 
     try {
-      // Map history for Gemini API
-      // The API expects { role: 'user'|'assistant', content: string }
       const historyPayload = messages.map((m) => ({
         role: m.sender,
         content: m.text,
@@ -156,8 +92,9 @@ function Assistant() {
     } catch (err) {
       console.error("Chat error:", err);
       setError(
+        err.response?.data?.error ||
         err.response?.data?.message ||
-          "Failed to get response from Gemini API. Please make sure the backend server is running and the API key is configured."
+          "Failed to get response from AI service. Please make sure the backend server is running."
       );
     } finally {
       setIsLoading(false);
@@ -173,87 +110,100 @@ function Assistant() {
 
   // Suggestion list
   const suggestionChips = [
-    "How can I improve my financial health score?",
-    "What are the tax-saving options under Section 80C?",
-    "Explain the difference between SIP and Mutual Fund.",
-    "Tell me how to start an emergency fund.",
+    "Evaluate my current monthly spending and savings rate.",
+    "Can I afford a new ₹5,000 monthly EMI right now?",
+    "Identify my biggest financial risks based on my expenses.",
+    "Is my current emergency fund adequate for my expenses?",
   ];
 
   // Helper to parse and render basic markdown text safely
   const formatMarkdown = (text) => {
     if (!text) return "";
 
-    // Escape basic HTML elements to prevent raw injection
     let html = text
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;");
 
-    // Headings (### heading)
+    // Fenced code blocks (```json ... ```)
+    html = html.replace(
+      /```(?:json)?\n([\s\S]*?)```/g,
+      '<pre class="my-2 p-3 rounded-xl bg-[#0B1220] border border-[#263449] text-xs text-[#34D399] overflow-x-auto font-mono">$1</pre>'
+    );
+
+    // Inline code (`...`)
+    html = html.replace(
+      /`([^`]+)`/g,
+      '<code class="px-1.5 py-0.5 rounded bg-[#111C2E] text-[#34D399] border border-[#263449] text-xs font-mono">$1</code>'
+    );
+
+    // Headings
     html = html.replace(
       /^### (.*?)$/gm,
-      '<h4 class="text-base font-bold text-slate-800 mt-4 mb-1.5">$1</h4>'
+      '<h4 class="text-sm font-bold text-[#34D399] mt-4 mb-1.5 border-b border-[#263449] pb-1">$1</h4>'
     );
     html = html.replace(
       /^## (.*?)$/gm,
-      '<h3 class="text-lg font-bold text-slate-900 mt-5 mb-2">$1</h3>'
+      '<h3 class="text-base font-bold text-[#F8FAFC] mt-5 mb-2">$1</h3>'
     );
     html = html.replace(
       /^# (.*?)$/gm,
-      '<h2 class="text-xl font-bold text-slate-900 mt-6 mb-3">$1</h2>'
+      '<h2 class="text-lg font-black text-[#F8FAFC] mt-6 mb-3">$1</h2>'
     );
 
     // Bold text (**text**)
-    html = html.replace(/\*\*(.*?)\*\*/g, '<strong class="font-extrabold text-slate-900">$1</strong>');
+    html = html.replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-[#34D399]">$1</strong>');
 
-    // Bullet points (* point or - point)
+    // Bullet points & numbered lists
     const lines = html.split("\n");
-    let inList = false;
+    let listType = null;
     const processedLines = lines.map((line) => {
       const trimmed = line.trim();
-      if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+      const isUnordered = trimmed.startsWith("- ") || trimmed.startsWith("* ");
+      const orderedMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
+
+      if (isUnordered) {
         const content = trimmed.substring(2);
-        let listLine = "";
-        if (!inList) {
-          inList = true;
-          listLine += '<ul class="list-disc pl-5 my-2 space-y-1 text-slate-700">';
+        let prefix = "";
+        if (listType !== "ul") {
+          if (listType) prefix += `</${listType}>`;
+          listType = "ul";
+          prefix += '<ul class="list-disc pl-5 my-2 space-y-1 text-slate-300">';
         }
-        listLine += `<li>${content}</li>`;
-        return listLine;
+        return `${prefix}<li>${content}</li>`;
+      } else if (orderedMatch) {
+        const content = orderedMatch[2];
+        let prefix = "";
+        if (listType !== "ol") {
+          if (listType) prefix += `</${listType}>`;
+          listType = "ol";
+          prefix += '<ol class="list-decimal pl-5 my-2 space-y-1 text-slate-300">';
+        }
+        return `${prefix}<li>${content}</li>`;
       } else {
-        let listLine = "";
-        if (inList) {
-          inList = false;
-          listLine += "</ul>";
+        let prefix = "";
+        if (listType) {
+          prefix = `</${listType}>`;
+          listType = null;
         }
-        return listLine + line;
+        return prefix + line;
       }
     });
 
-    if (inList) {
-      processedLines.push("</ul>");
+    if (listType) {
+      processedLines.push(`</${listType}>`);
     }
 
     html = processedLines.join("\n");
-
-    // Replace double newlines with paragraph tags
     html = html.replace(/\n\n/g, '</p><p class="mt-3">');
-
-    // Replace single newlines with break lines
     html = html.replace(/\n/g, "<br />");
 
-    return `<p class="leading-relaxed text-slate-700 text-sm">${html}</p>`;
+    return `<div class="leading-relaxed text-slate-200 text-sm space-y-2">${html}</div>`;
   };
 
   const clearChatHistory = () => {
     if (window.confirm("Are you sure you want to reset your conversation history?")) {
-      setMessages([
-        {
-          sender: "assistant",
-          text: "Namaste! I am your FinNova AI Assistant. 🪙\n\nHow can I help you improve your financial literacy, optimize your monthly budget, or learn about savings strategies today?",
-          timestamp: new Date(),
-        },
-      ]);
+      resetChatMessages();
       setError("");
     }
   };
@@ -261,26 +211,47 @@ function Assistant() {
   const formatCurrency = (val) => `₹${val.toLocaleString("en-IN")}`;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
+    <div className="max-w-7xl mx-auto space-y-8 pb-16 px-4 sm:px-6 bg-dot-grid">
+      {/* Header Banner */}
+      <div className="flex flex-col md:flex-row justify-between md:items-center gap-4 pt-4 border-b border-[#263449] pb-6">
         <div>
-          <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">FinNova AI Assistant</h1>
-          <p className="mt-2 text-slate-500">
-            Ask questions, analyze budgets, and plan investments with conversational AI.
+          <div className="flex items-center gap-2 mb-1">
+            <span className="flex h-2 w-2 relative">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#34D399] opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#10B981]"></span>
+            </span>
+            <span className="text-xxs font-bold uppercase tracking-widest text-[#34D399]">Core Intelligent Interface</span>
+          </div>
+          <h1 className="text-3xl sm:text-4xl font-black text-[#F8FAFC] tracking-tight">
+            FinNova <span className="text-gradient-emerald">AI Advisor</span>
+          </h1>
+          <p className="mt-1 text-[#94A3B8] text-xs sm:text-sm font-medium max-w-2xl">
+            Conversational personal finance intelligence. Ask questions, plan investments, optimize budgets, and audit transactions with AI.
           </p>
         </div>
-        <button
-          onClick={clearChatHistory}
-          className="w-fit rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 hover:text-rose-600 hover:border-rose-100 hover:bg-rose-50 transition shadow-xxs cursor-pointer flex items-center gap-2"
-        >
-          <span>🧹</span> Clear Conversation
-        </button>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            to="/dashboard"
+            className="rounded-xl bg-[#17263B] hover:bg-[#111C2E] px-4 py-2.5 text-xs font-bold text-[#F8FAFC] border border-[#263449] hover:border-[#10B981]/50 transition shadow flex items-center gap-1.5"
+          >
+            <span>📊</span> Full Dashboard
+          </Link>
+          <button
+            onClick={clearChatHistory}
+            className="rounded-xl bg-[#17263B] hover:bg-rose-500/20 text-[#94A3B8] hover:text-rose-300 border border-[#263449] hover:border-rose-500/40 px-4 py-2.5 text-xs font-bold transition shadow cursor-pointer flex items-center gap-1.5"
+          >
+            <span>🧹</span> Reset Chat
+          </button>
+        </div>
       </div>
 
       {error && (
-        <div className="rounded-xl bg-rose-50 border border-rose-100 p-4 text-rose-600 text-sm font-medium">
-          {error}
+        <div className="rounded-2xl bg-rose-500/10 border border-rose-500/20 p-4 text-rose-300 text-xs font-semibold flex items-center justify-between">
+          <span>⚠️ {error}</span>
+          <button onClick={() => setError("")} className="text-rose-400 hover:text-white text-xs underline ml-4 cursor-pointer">
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -288,37 +259,37 @@ function Assistant() {
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
         
         {/* Chat Section */}
-        <div className="lg:col-span-3 flex flex-col h-[70vh] bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
+        <div className="lg:col-span-3 flex flex-col h-[75vh] bg-[#111C2E] rounded-3xl border border-[#263449] shadow-2xl overflow-hidden">
           
           {/* Messages Feed */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-6 scrollbar-thin scrollbar-thumb-slate-200">
+          <div ref={messagesContainerRef} className="flex-1 overflow-y-auto p-6 space-y-6">
             {messages.map((msg, index) => {
               const isAssistant = msg.sender === "assistant";
               return (
                 <div
                   key={index}
-                  className={`flex gap-3 max-w-[85%] ${
+                  className={`flex gap-3.5 max-w-[88%] sm:max-w-[80%] ${
                     isAssistant ? "mr-auto" : "ml-auto flex-row-reverse"
                   }`}
                 >
                   {/* Avatar Icon */}
                   <div
-                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 shadow-xxs ${
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-md ${
                       isAssistant
-                        ? "bg-gradient-to-tr from-indigo-500 to-violet-600 text-white font-bold"
-                        : "bg-slate-100 text-slate-600"
+                        ? "bg-gradient-to-tr from-[#10B981] to-[#34D399] text-[#0B1220] font-black text-sm glow-emerald"
+                        : "bg-[#17263B] text-[#34D399] border border-[#10B981]/35 text-xs font-bold"
                     }`}
                   >
-                    {isAssistant ? "🤖" : "👤"}
+                    {isAssistant ? "⚡" : "👤"}
                   </div>
 
                   {/* Bubble content */}
                   <div className="space-y-1">
                     <div
-                      className={`rounded-2xl px-4 py-3 shadow-xxs text-sm ${
+                      className={`rounded-2xl px-5 py-4 text-sm leading-relaxed shadow-lg ${
                         isAssistant
-                          ? "bg-slate-50 border border-slate-100/70 text-slate-800"
-                          : "bg-indigo-600 text-white"
+                          ? "bg-[#17263B] border border-[#263449] text-[#F8FAFC]"
+                          : "bg-gradient-to-r from-[#10B981] to-[#34D399] text-[#0B1220] font-semibold shadow-md glow-emerald"
                       }`}
                     >
                       {isAssistant ? (
@@ -328,13 +299,13 @@ function Assistant() {
                           }}
                         />
                       ) : (
-                        <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
+                        <p className="whitespace-pre-wrap">{msg.text}</p>
                       )}
                     </div>
 
                     {/* Timestamp */}
                     <p
-                      className={`text-xxs font-medium text-slate-400 px-1 ${
+                      className={`text-xxs font-medium text-[#94A3B8] px-1 ${
                         isAssistant ? "text-left" : "text-right"
                       }`}
                     >
@@ -350,51 +321,50 @@ function Assistant() {
 
             {/* Loading / Typing indicator */}
             {isLoading && (
-              <div className="flex gap-3 mr-auto items-center">
-                <div className="w-9 h-9 rounded-full flex items-center justify-center bg-gradient-to-tr from-indigo-500 to-violet-600 text-white font-bold shadow-xxs">
-                  🤖
+              <div className="flex gap-3.5 mr-auto items-center">
+                <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-gradient-to-tr from-[#10B981] to-[#34D399] text-[#0B1220] font-black text-sm glow-emerald">
+                  ⚡
                 </div>
-                <div className="bg-slate-50 border border-slate-100/70 rounded-2xl px-4 py-3 shadow-xxs flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: "0ms" }}></span>
-                  <span className="w-2 h-2 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: "150ms" }}></span>
-                  <span className="w-2 h-2 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: "300ms" }}></span>
+                <div className="bg-[#17263B] border border-[#263449] rounded-2xl px-5 py-3.5 shadow-md flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-[#34D399] animate-bounce" style={{ animationDelay: "0ms" }}></span>
+                  <span className="w-2 h-2 rounded-full bg-[#34D399] animate-bounce" style={{ animationDelay: "150ms" }}></span>
+                  <span className="w-2 h-2 rounded-full bg-[#34D399] animate-bounce" style={{ animationDelay: "300ms" }}></span>
+                  <span className="text-xs font-semibold text-[#94A3B8] ml-1">FinNova is thinking...</span>
                 </div>
               </div>
             )}
-
-            <div ref={chatEndRef} />
           </div>
 
           {/* Quick Suggestion Chips */}
-          <div className="px-6 py-3 border-t border-slate-50 bg-slate-50/30 flex gap-2 overflow-x-auto whitespace-nowrap scrollbar-none">
+          <div className="px-6 py-3 border-t border-[#263449] bg-[#0B1220]/70 flex gap-2 overflow-x-auto whitespace-nowrap scrollbar-none">
             {suggestionChips.map((chip, idx) => (
               <button
                 key={idx}
                 onClick={() => handleSendMessage(chip)}
                 disabled={isLoading}
-                className="px-3.5 py-1.5 rounded-full bg-white border border-slate-150 text-xs font-semibold text-slate-600 hover:text-indigo-600 hover:border-indigo-200 transition duration-150 cursor-pointer shadow-xxs hover:shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-3.5 py-1.5 rounded-full bg-[#17263B] border border-[#263449] text-xs font-semibold text-[#F8FAFC] hover:text-[#34D399] hover:border-[#10B981]/50 hover:bg-[#10B981]/10 transition duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
               >
-                {chip}
+                💡 {chip}
               </button>
             ))}
           </div>
 
           {/* Input Panel */}
-          <div className="p-4 border-t border-slate-100 bg-white">
+          <div className="p-4 border-t border-[#263449] bg-[#0B1220]">
             <div className="flex gap-3 items-center">
               <textarea
                 value={inputMessage}
                 onChange={(e) => setInputMessage(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask about SIPs, Section 80C deductions, or budgeting..."
+                placeholder="Ask about SIPs, Section 80C deductions, emergency funds, or your budget..."
                 disabled={isLoading}
                 rows={1}
-                className="flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 font-medium focus:border-indigo-500 focus:outline-none resize-none disabled:bg-slate-50 disabled:cursor-not-allowed max-h-24 scrollbar-thin"
+                className="flex-1 rounded-2xl border border-[#263449] bg-[#17263B] px-4 py-3 text-sm text-[#F8FAFC] caret-[#34D399] font-medium placeholder:text-[#94A3B8] focus:border-[#10B981] focus:outline-none resize-none disabled:opacity-50 disabled:cursor-not-allowed max-h-24 scrollbar-thin transition"
               />
               <button
                 onClick={() => handleSendMessage()}
                 disabled={isLoading || !inputMessage.trim()}
-                className="rounded-xl bg-indigo-600 p-3 text-white hover:bg-indigo-700 transition shadow duration-150 cursor-pointer disabled:bg-slate-200 disabled:cursor-not-allowed disabled:shadow-none shrink-0"
+                className="rounded-2xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 p-3.5 text-[#0B1220] font-bold transition shadow-md glow-emerald cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none shrink-0"
                 title="Send Message"
               >
                 <svg
@@ -412,6 +382,9 @@ function Assistant() {
                 </svg>
               </button>
             </div>
+            <p className="mt-2 text-xxs text-slate-500 px-1">
+              Press <kbd className="px-1 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">Enter</kbd> to send, <kbd className="px-1 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">Shift + Enter</kbd> for a new line.
+            </p>
           </div>
         </div>
 
@@ -419,21 +392,28 @@ function Assistant() {
         <div className="space-y-6">
           
           {/* AI Settings / Context Toggle Card */}
-          <div className="rounded-3xl border border-slate-100 bg-white p-6 shadow-sm space-y-4">
-            <h3 className="font-extrabold text-slate-800 text-lg">AI Configuration</h3>
+          <div className="rounded-3xl bg-[#17263B] border border-[#263449] p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-[#F8FAFC] text-base flex items-center gap-2">
+                <span>⚙️</span> Telemetry Sync
+              </h3>
+              <span className="text-xxs px-2 py-0.5 rounded bg-[#10B981]/15 text-[#34D399] border border-[#10B981]/30 font-bold">
+                ACTIVE
+              </span>
+            </div>
             
-            <div className="flex items-start gap-3">
+            <div className="flex items-start gap-3 bg-[#111C2E] p-3 rounded-2xl border border-[#263449]">
               <input
                 id="contextToggle"
                 type="checkbox"
                 checked={useContext}
                 onChange={(e) => setUseContext(e.target.checked)}
-                className="w-4 h-4 mt-1 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300"
+                className="w-4 h-4 mt-0.5 rounded accent-[#10B981] cursor-pointer"
               />
-              <label htmlFor="contextToggle" className="text-xs font-semibold text-slate-600 select-none leading-snug cursor-pointer">
-                Share Financial Context
-                <span className="block font-medium text-slate-400 mt-0.5">
-                  Allows the assistant to analyze your current balances, budgets, and health score.
+              <label htmlFor="contextToggle" className="text-xs font-semibold text-[#F8FAFC] select-none leading-snug cursor-pointer">
+                Share Live Financial Context
+                <span className="block font-medium text-[#94A3B8] text-xxs mt-0.5">
+                  Allows AI to reference your live account balance, monthly expenses, and active budgets.
                 </span>
               </label>
             </div>
@@ -441,60 +421,100 @@ function Assistant() {
 
           {/* Context Snapshot Card */}
           {useContext && (
-            <div className="rounded-3xl border border-slate-100 bg-white p-6 shadow-sm space-y-5">
-              <div className="flex justify-between items-center border-b border-slate-50 pb-3">
-                <h4 className="font-extrabold text-slate-800 text-sm">Shared Data Snapshot</h4>
+            <div className="rounded-3xl bg-[#17263B] border border-[#263449] p-6 shadow-xl space-y-5">
+              <div className="flex justify-between items-center border-b border-[#263449] pb-3">
+                <h4 className="font-bold text-[#F8FAFC] text-xs uppercase tracking-wider flex items-center gap-2">
+                  <span>📡</span> Live Snapshot
+                </h4>
                 <span className="flex h-2 w-2 relative">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#34D399] opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[#10B981]"></span>
                 </span>
               </div>
 
               {contextData.loading ? (
-                <p className="text-xs font-medium text-slate-400 text-center py-4">
+                <p className="text-xs font-medium text-[#94A3B8] text-center py-4">
                   Fetching active snapshot...
                 </p>
               ) : (
                 <div className="space-y-4">
                   {/* Balance */}
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="font-semibold text-slate-500">Account Balance</span>
-                    <span className={`font-bold ${contextData.balance >= 0 ? "text-indigo-600" : "text-rose-600"}`}>
+                  <div className="bg-[#111C2E] p-3 rounded-2xl border border-[#263449]">
+                    <span className="block text-xxs font-bold uppercase tracking-wider text-[#94A3B8]">Current Balance</span>
+                    <span className={`text-lg font-black tracking-tight ${contextData.balance >= 0 ? "text-[#34D399]" : "text-rose-400"}`}>
                       {formatCurrency(contextData.balance)}
                     </span>
                   </div>
 
                   {/* Health Score */}
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="font-semibold text-slate-500">Health Score</span>
-                    <span className="font-bold text-slate-700">
+                  <div className="flex justify-between items-center text-xs bg-[#111C2E] p-3 rounded-2xl border border-[#263449]">
+                    <span className="font-semibold text-[#94A3B8]">Health Score</span>
+                    <span className="font-black px-2 py-0.5 rounded-lg bg-[#10B981]/20 text-[#34D399] border border-[#10B981]/35">
                       {contextData.healthScore !== null ? `${contextData.healthScore}/100` : "N/A"}
                     </span>
                   </div>
 
                   {/* Monthly totals */}
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="font-semibold text-slate-500">Mo. Income / Exp.</span>
-                    <span className="font-bold text-slate-700">
-                      {formatCurrency(contextData.totalIncome)} / {formatCurrency(contextData.totalExpenses)}
-                    </span>
+                  <div className="space-y-1.5 bg-[#111C2E] p-3 rounded-2xl border border-[#263449] text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-[#94A3B8]">Total Income</span>
+                      <span className="font-bold text-[#34D399]">{formatCurrency(contextData.totalIncome)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#94A3B8]">Total Expenses</span>
+                      <span className="font-bold text-rose-400">{formatCurrency(contextData.totalExpenses)}</span>
+                    </div>
                   </div>
 
                   {/* Budgets */}
-                  <div className="space-y-1.5 pt-2 border-t border-slate-50">
-                    <span className="block font-bold text-slate-600 text-xxs uppercase tracking-wider">Active Budgets</span>
+                  <div className="space-y-2 pt-2 border-t border-[#263449]">
+                    <div className="flex justify-between items-center">
+                      <span className="block font-bold text-[#94A3B8] text-xxs uppercase tracking-wider">Active Budgets</span>
+                      <Link to="/budget" className="text-xxs font-bold text-[#34D399] hover:text-[#10B981]">
+                        Manage &rarr;
+                      </Link>
+                    </div>
                     {contextData.budgets.length === 0 ? (
-                      <span className="text-xxs font-medium text-slate-400">None set for this month</span>
+                      <span className="text-xxs font-medium text-[#94A3B8] block">No monthly category limits set</span>
                     ) : (
-                      <div className="max-h-24 overflow-y-auto space-y-1 divide-y divide-slate-50 pr-1">
+                      <div className="max-h-28 overflow-y-auto space-y-1.5 divide-y divide-[#263449] pr-1">
                         {contextData.budgets.map((b, index) => (
-                          <div key={index} className="flex justify-between text-xxs py-1">
-                            <span className="font-medium text-slate-500 capitalize">{b.category}</span>
-                            <span className="font-bold text-slate-700">{formatCurrency(b.limit)}</span>
+                          <div key={index} className="flex justify-between text-xs py-1">
+                            <span className="font-medium text-[#94A3B8] capitalize">{b.category}</span>
+                            <span className="font-bold text-[#F8FAFC]">{formatCurrency(b.limit)}</span>
                           </div>
                         ))}
                       </div>
                     )}
+                  </div>
+
+                  {/* JSON Financial Context Preview */}
+                  {contextData.financialProfile && (
+                    <div className="space-y-2 pt-2 border-t border-[#263449]">
+                      <button
+                        type="button"
+                        onClick={() => setShowJsonPreview((prev) => !prev)}
+                        className="w-full flex justify-between items-center text-xxs font-bold uppercase tracking-wider text-[#34D399] hover:text-[#10B981] cursor-pointer"
+                      >
+                        <span>Advisor JSON Payload</span>
+                        <span>{showJsonPreview ? "Hide ▲" : "View ▼"}</span>
+                      </button>
+                      {showJsonPreview && (
+                        <pre className="p-3 rounded-xl bg-[#0B1220] border border-[#263449] text-[11px] text-[#34D399] overflow-x-auto font-mono leading-relaxed">
+                          {JSON.stringify(contextData.financialProfile, null, 2)}
+                        </pre>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Quick Shortcut to Dashboard */}
+                  <div className="pt-2">
+                    <Link
+                      to="/dashboard"
+                      className="block w-full text-center rounded-xl bg-[#111C2E] hover:bg-[#10B981]/15 text-[#34D399] hover:text-[#F8FAFC] border border-[#263449] hover:border-[#10B981]/40 py-2.5 text-xs font-bold transition"
+                    >
+                      Open Full Analytics &rarr;
+                    </Link>
                   </div>
                 </div>
               )}

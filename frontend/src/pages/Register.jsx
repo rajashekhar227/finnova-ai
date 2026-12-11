@@ -35,7 +35,7 @@ function Register() {
           name: response.data.data.name,
           email: response.data.data.email,
         }));
-        navigate("/dashboard");
+        navigate("/");
       }
     } catch (err) {
       setError(

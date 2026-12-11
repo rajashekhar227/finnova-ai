@@ -58,34 +58,12 @@ const getForecast = async (transactions) => {
   }
 };
 
-const searchKnowledge = async (query, limit = 3) => {
-  try {
-    const response = await aiServiceClient.post("/search-knowledge", { query, limit });
-    return response.data;
-  } catch (error) {
-    console.error("AI Service search knowledge failed:", error.message);
-    return { success: false, matches: [] };
-  }
-};
-
-const detectSubscriptions = async (transactions) => {
-  try {
-    const response = await aiServiceClient.post("/subscriptions", { transactions });
-    return response.data;
-  } catch (error) {
-    console.error("AI Service subscription detection failed:", error.message);
-    return { success: false, subscriptions: [], total_monthly_overhead: 0.0 };
-  }
-};
-
 module.exports = {
   checkAiServiceHealth,
   analyzeTransactions,
   classifyDescription,
   detectAnomalies,
   getForecast,
-  searchKnowledge,
-  detectSubscriptions,
 };
 
 

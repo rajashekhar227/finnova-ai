@@ -1,9 +1,14 @@
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import axios from "axios";
 import { API_BASE_URL } from "../api/config";
+import { useAppData } from "../context/AppDataContext";
 
 function Transactions() {
+  const { invalidateFinancialCaches } = useAppData();
   const [transactions, setTransactions] = useState([]);
+  const [anomalyIds, setAnomalyIds] = useState({});
+  const [anomalyPopup, setAnomalyPopup] = useState(null);
   const [type, setType] = useState("expense");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Food");
@@ -65,8 +70,39 @@ function Transactions() {
     }
   };
 
+  const fetchAnomalies = async (createdTx = null) => {
+    try {
+      const res = await axios.get(`${API_BASE_URL}/api/ai/anomalies`, getAuthConfig());
+      if (res.data.success) {
+        const list = res.data.anomalies || [];
+        const map = {};
+        list.forEach((a) => {
+          if (a.id) map[a.id] = a;
+        });
+        setAnomalyIds(map);
+
+        if (createdTx) {
+          const matched =
+            list.find((a) => a.id === createdTx._id) ||
+            list.find(
+              (a) =>
+                Number(a.amount) === Number(createdTx.amount) &&
+                a.category === createdTx.category &&
+                (a.date || "").slice(0, 10) === (createdTx.date || "").slice(0, 10)
+            );
+          if (matched) {
+            setAnomalyPopup(matched);
+          }
+        }
+      }
+    } catch (err) {
+      console.error("Failed to check anomalies:", err);
+    }
+  };
+
   useEffect(() => {
     fetchTransactions();
+    fetchAnomalies();
   }, []);
 
   // Sync category default on type switch
@@ -78,7 +114,7 @@ function Transactions() {
     }
   }, [type]);
 
-  // Debounced API call to classify description
+  // Debounced ML classification: directly updates category based on description
   useEffect(() => {
     if (!description.trim() || description.length < 3) {
       setSuggestedCategory("");
@@ -89,25 +125,28 @@ function Transactions() {
       try {
         const response = await axios.post(
           `${API_BASE_URL}/api/ai/classify`,
-          { description },
+          { description, type },
           getAuthConfig()
         );
-        if (response.data.success) {
+        if (response.data.success && response.data.category) {
           const suggested = response.data.category;
           const currentCategories = type === "expense" ? expenseCategories : incomeCategories;
-          if (currentCategories.some((cat) => cat.toLowerCase() === suggested.toLowerCase())) {
-            const matchedCat = currentCategories.find(
-              (cat) => cat.toLowerCase() === suggested.toLowerCase()
-            );
+          const matchedCat = currentCategories.find(
+            (cat) => cat.toLowerCase() === suggested.toLowerCase()
+          );
+          if (matchedCat) {
+            setCategory(matchedCat);
             setSuggestedCategory(matchedCat);
           } else {
             setSuggestedCategory("");
           }
+        } else {
+          setSuggestedCategory("");
         }
       } catch (err) {
-        console.error("Failed to fetch classification suggestion:", err);
+        console.error("Failed to classify description:", err);
       }
-    }, 500);
+    }, 350);
 
     return () => clearTimeout(timer);
   }, [description, type]);
@@ -146,8 +185,11 @@ function Transactions() {
       );
 
       if (response.data.success) {
-        setSuccess("Transaction added successfully!");
-        setTransactions([response.data.data, ...transactions]);
+        const createdTx = response.data.data;
+        setSuccess(response.data.message || "Transaction added successfully!");
+        setTransactions([createdTx, ...transactions]);
+        invalidateFinancialCaches();
+        fetchAnomalies(createdTx);
         // Reset form
         setAmount("");
         setDescription("");
@@ -175,6 +217,8 @@ function Transactions() {
       if (response.data.success) {
         setSuccess("Transaction deleted successfully!");
         setTransactions(transactions.filter((item) => item._id !== id));
+        invalidateFinancialCaches();
+        fetchAnomalies();
       }
     } catch (err) {
       setError("Failed to delete transaction");
@@ -206,38 +250,89 @@ function Transactions() {
   const allCategories = Array.from(new Set([...expenseCategories, ...incomeCategories]));
 
   return (
-    <div className="max-w-6xl mx-auto space-y-8">
+    <div className="max-w-6xl mx-auto space-y-8 px-4 sm:px-6 pt-4">
+      {/* Anomaly Warning Popup Modal */}
+      {anomalyPopup && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-3xl bg-[#17263B] border border-rose-500/50 p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-rose-500/20 border border-rose-500/40 text-rose-300 flex items-center justify-center text-xl shrink-0">
+                ⚠️
+              </div>
+              <div>
+                <span className="text-[10px] font-extrabold uppercase tracking-widest text-rose-400">
+                  ML Anomaly Alert
+                </span>
+                <h3 className="text-lg font-black text-[#F8FAFC]">
+                  Unusual Transaction Detected
+                </h3>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-[#111C2E] border border-[#263449] p-4 space-y-1.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-[#94A3B8]">Category</span>
+                <span className="font-bold text-[#F8FAFC]">{anomalyPopup.category}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#94A3B8]">Amount</span>
+                <span className="font-black text-rose-400">₹{Number(anomalyPopup.amount).toLocaleString("en-IN")}</span>
+              </div>
+              <p className="pt-2 border-t border-[#263449] text-rose-300 font-semibold leading-relaxed">
+                {anomalyPopup.reason}
+              </p>
+            </div>
+
+            <div className="flex gap-3 pt-1">
+              <Link
+                to="/dashboard"
+                className="flex-1 text-center rounded-xl bg-[#10B981] hover:bg-[#34D399] py-2.5 text-xs font-black text-[#0B1220] transition"
+              >
+                View on Dashboard
+              </Link>
+              <button
+                type="button"
+                onClick={() => setAnomalyPopup(null)}
+                className="flex-1 rounded-xl bg-[#111C2E] hover:bg-[#263449] border border-[#263449] py-2.5 text-xs font-bold text-[#F8FAFC] transition cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Page Header */}
       <div>
-        <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">Transactions Hub</h1>
-        <p className="mt-2 text-slate-500">Record, filter, and track your daily financial activities.</p>
+        <h1 className="text-3xl sm:text-4xl font-black text-[#F8FAFC] tracking-tight">Transactions Hub</h1>
+        <p className="mt-2 text-[#94A3B8]">Record, filter, and track your daily financial activities.</p>
       </div>
 
       {/* Notifications */}
       {error && (
-        <div className="rounded-xl bg-rose-50 border border-rose-100 p-4 text-rose-600 text-sm font-medium">
+        <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-4 text-rose-300 text-sm font-medium">
           {error}
         </div>
       )}
       {success && (
-        <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-4 text-emerald-600 text-sm font-medium">
+        <div className="rounded-xl bg-[#10B981]/15 border border-[#10B981]/35 p-4 text-[#34D399] text-sm font-medium">
           {success}
         </div>
       )}
 
       {/* Overview Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="rounded-2xl bg-white p-6 shadow-sm border border-slate-100">
-          <p className="text-sm font-semibold text-slate-500 uppercase tracking-wider">Total Income</p>
-          <p className="mt-2 text-3xl font-bold text-emerald-600">₹{totalIncome.toLocaleString()}</p>
+        <div className="rounded-2xl bg-[#17263B] p-6 shadow-lg border border-[#263449]">
+          <p className="text-xs font-bold text-[#94A3B8] uppercase tracking-wider">Total Income</p>
+          <p className="mt-2 text-3xl font-black text-[#10B981]">₹{totalIncome.toLocaleString()}</p>
         </div>
-        <div className="rounded-2xl bg-white p-6 shadow-sm border border-slate-100">
-          <p className="text-sm font-semibold text-slate-500 uppercase tracking-wider">Total Expenses</p>
-          <p className="mt-2 text-3xl font-bold text-rose-600">₹{totalExpense.toLocaleString()}</p>
+        <div className="rounded-2xl bg-[#17263B] p-6 shadow-lg border border-[#263449]">
+          <p className="text-xs font-bold text-[#94A3B8] uppercase tracking-wider">Total Expenses</p>
+          <p className="mt-2 text-3xl font-black text-rose-400">₹{totalExpense.toLocaleString()}</p>
         </div>
-        <div className="rounded-2xl bg-white p-6 shadow-sm border border-slate-100">
-          <p className="text-sm font-semibold text-slate-500 uppercase tracking-wider">Net Savings</p>
-          <p className={`mt-2 text-3xl font-bold ${netSavings >= 0 ? "text-indigo-600" : "text-amber-600"}`}>
+        <div className="rounded-2xl bg-[#17263B] p-6 shadow-lg border border-[#263449]">
+          <p className="text-xs font-bold text-[#94A3B8] uppercase tracking-wider">Net Savings</p>
+          <p className={`mt-2 text-3xl font-black ${netSavings >= 0 ? "text-[#34D399]" : "text-amber-400"}`}>
             ₹{netSavings.toLocaleString()}
           </p>
         </div>
@@ -245,20 +340,20 @@ function Transactions() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Input Form Column */}
-        <div className="rounded-2xl bg-white p-6 shadow-sm border border-slate-100 h-fit space-y-6">
-          <h2 className="text-2xl font-bold text-slate-800">Add Transaction</h2>
+        <div className="rounded-2xl bg-[#17263B] p-6 shadow-lg border border-[#263449] h-fit space-y-6">
+          <h2 className="text-2xl font-bold text-[#F8FAFC]">Add Transaction</h2>
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Type selection */}
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">Transaction Type</label>
+              <label className="block text-sm font-semibold text-[#F8FAFC] mb-2">Transaction Type</label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setType("expense")}
                   className={`py-2 rounded-lg font-semibold border transition cursor-pointer text-center ${
                     type === "expense"
-                      ? "bg-rose-50 text-rose-600 border-rose-300 shadow-sm"
-                      : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                      ? "bg-rose-500/20 text-rose-300 border-rose-500/40 shadow-sm"
+                      : "bg-[#111C2E] text-[#94A3B8] border-[#263449] hover:text-[#F8FAFC]"
                   }`}
                 >
                   Expense 💸
@@ -268,8 +363,8 @@ function Transactions() {
                   onClick={() => setType("income")}
                   className={`py-2 rounded-lg font-semibold border transition cursor-pointer text-center ${
                     type === "income"
-                      ? "bg-emerald-50 text-emerald-600 border-emerald-300 shadow-sm"
-                      : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                      ? "bg-[#10B981]/20 text-[#34D399] border-[#10B981]/40 shadow-sm"
+                      : "bg-[#111C2E] text-[#94A3B8] border-[#263449] hover:text-[#F8FAFC]"
                   }`}
                 >
                   Income 💰
@@ -279,24 +374,24 @@ function Transactions() {
 
             {/* Amount input */}
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-1">Amount (₹)</label>
+              <label className="block text-sm font-semibold text-[#F8FAFC] mb-1">Amount (₹)</label>
               <input
                 type="number"
                 required
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
-                className="w-full rounded-lg border border-slate-200 px-4 py-2 text-slate-900 font-medium focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-lg border border-[#263449] bg-[#111C2E] px-4 py-2 text-[#F8FAFC] placeholder:text-[#94A3B8] font-medium focus:border-[#10B981] focus:outline-none"
               />
             </div>
 
             {/* Category dropdown */}
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-1">Category</label>
+              <label className="block text-sm font-semibold text-[#F8FAFC] mb-1">Category</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-4 py-2 text-slate-900 font-medium focus:border-indigo-500 focus:outline-none bg-white cursor-pointer"
+                className="w-full rounded-lg border border-[#263449] bg-[#111C2E] px-4 py-2 text-[#F8FAFC] font-medium focus:border-[#10B981] focus:outline-none cursor-pointer"
               >
                 {type === "expense"
                   ? expenseCategories.map((cat) => (
@@ -314,37 +409,32 @@ function Transactions() {
 
             {/* Description */}
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-1">Description</label>
+              <label className="block text-sm font-semibold text-[#F8FAFC] mb-1">Description</label>
               <input
                 type="text"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="e.g., Dinner at cafe, Monthly salary"
-                className="w-full rounded-lg border border-slate-200 px-4 py-2 text-slate-900 font-medium focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-lg border border-[#263449] bg-[#111C2E] px-4 py-2 text-[#F8FAFC] placeholder:text-[#94A3B8] font-medium focus:border-[#10B981] focus:outline-none"
               />
               {suggestedCategory && (
                 <div className="mt-1.5 flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={handleApplySuggestion}
-                    className="text-xs font-semibold text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-md px-2.5 py-1.5 hover:bg-indigo-100 transition cursor-pointer flex items-center gap-1.5"
-                  >
-                    <span>✨ AI Suggests Category:</span> <strong>{suggestedCategory}</strong>
-                    <span className="text-xxs text-indigo-400 bg-indigo-100/50 px-1 rounded hover:bg-indigo-200">(Click to Apply)</span>
-                  </button>
+                  <span className="text-xs font-semibold text-[#34D399] bg-[#10B981]/15 border border-[#10B981]/30 rounded-md px-2.5 py-1 flex items-center gap-1.5">
+                    <span>✨ ML Auto-Selected Category:</span> <strong>{suggestedCategory}</strong>
+                  </span>
                 </div>
               )}
             </div>
 
             {/* Date input */}
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-1">Date</label>
+              <label className="block text-sm font-semibold text-[#F8FAFC] mb-1">Date</label>
               <input
                 type="date"
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-4 py-2 text-slate-900 font-medium focus:border-indigo-500 focus:outline-none bg-white"
+                className="w-full rounded-lg border border-[#263449] bg-[#111C2E] px-4 py-2 text-[#F8FAFC] [color-scheme:dark] font-medium focus:border-[#10B981] focus:outline-none"
               />
             </div>
 
@@ -356,9 +446,9 @@ function Transactions() {
                   id="isEssential"
                   checked={isEssential}
                   onChange={(e) => setIsEssential(e.target.checked)}
-                  className="w-4 h-4 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500 cursor-pointer"
+                  className="w-4 h-4 accent-[#10B981] rounded cursor-pointer"
                 />
-                <label htmlFor="isEssential" className="text-sm text-slate-700 font-semibold cursor-pointer select-none">
+                <label htmlFor="isEssential" className="text-sm text-[#F8FAFC] font-semibold cursor-pointer select-none">
                   Mark as Essential Spending (Need)
                 </label>
               </div>
@@ -367,7 +457,7 @@ function Transactions() {
             {/* Submit button */}
             <button
               type="submit"
-              className="w-full mt-2 rounded-lg bg-indigo-600 px-4 py-2.5 font-semibold text-white hover:bg-indigo-700 transition duration-200 cursor-pointer"
+              className="w-full mt-2 rounded-lg bg-[#10B981] hover:bg-[#34D399] px-4 py-2.5 font-bold text-[#0B1220] transition duration-200 cursor-pointer glow-emerald"
             >
               Add Transaction
             </button>
@@ -375,9 +465,9 @@ function Transactions() {
         </div>
 
         {/* History Column */}
-        <div className="rounded-2xl bg-white p-6 shadow-sm border border-slate-100 lg:col-span-2 space-y-6">
+        <div className="rounded-2xl bg-[#17263B] p-6 shadow-lg border border-[#263449] lg:col-span-2 space-y-6">
           <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-            <h2 className="text-2xl font-bold text-slate-800">History</h2>
+            <h2 className="text-2xl font-bold text-[#F8FAFC]">History</h2>
 
             {/* Search Input */}
             <input
@@ -385,18 +475,18 @@ function Transactions() {
               placeholder="Search description/category..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="px-4 py-1.5 rounded-lg border border-slate-200 text-sm text-slate-900 font-medium focus:border-indigo-500 focus:outline-none w-full sm:w-64"
+              className="px-4 py-1.5 rounded-lg border border-[#263449] bg-[#111C2E] text-sm text-[#F8FAFC] placeholder:text-[#94A3B8] font-medium focus:border-[#10B981] focus:outline-none w-full sm:w-64"
             />
           </div>
 
           {/* Quick Filters */}
-          <div className="flex flex-wrap gap-4 text-sm font-medium border-b border-slate-100 pb-4">
+          <div className="flex flex-wrap gap-4 text-sm font-medium border-b border-[#263449] pb-4">
             <div>
-              <span className="text-slate-500 mr-2">Type:</span>
+              <span className="text-[#94A3B8] mr-2">Type:</span>
               <select
                 value={filterType}
                 onChange={(e) => setFilterType(e.target.value)}
-                className="bg-slate-50 px-3 py-1 rounded-lg border border-slate-200 text-slate-900 font-medium outline-none cursor-pointer"
+                className="bg-[#111C2E] px-3 py-1 rounded-lg border border-[#263449] text-[#F8FAFC] font-medium outline-none cursor-pointer"
               >
                 <option value="all">All</option>
                 <option value="income">Income</option>
@@ -405,11 +495,11 @@ function Transactions() {
             </div>
 
             <div>
-              <span className="text-slate-500 mr-2">Category:</span>
+              <span className="text-[#94A3B8] mr-2">Category:</span>
               <select
                 value={filterCategory}
                 onChange={(e) => setFilterCategory(e.target.value)}
-                className="bg-slate-50 px-3 py-1 rounded-lg border border-slate-200 text-slate-900 font-medium outline-none cursor-pointer"
+                className="bg-[#111C2E] px-3 py-1 rounded-lg border border-[#263449] text-[#F8FAFC] font-medium outline-none cursor-pointer"
               >
                 <option value="all">All Categories</option>
                 {allCategories.map((cat) => (
@@ -423,14 +513,14 @@ function Transactions() {
 
           {/* Transaction List */}
           {loading ? (
-            <p className="text-center text-slate-500 py-10 font-semibold">Loading transaction records...</p>
+            <p className="text-center text-[#94A3B8] py-10 font-semibold">Loading transaction records...</p>
           ) : filteredTransactions.length === 0 ? (
-            <p className="text-center text-slate-400 py-10">No transactions match your search/filter.</p>
+            <p className="text-center text-[#94A3B8] py-10">No transactions match your search/filter.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="text-slate-400 font-semibold border-b border-slate-100">
+                  <tr className="text-[#94A3B8] font-semibold border-b border-[#263449]">
                     <th className="pb-3">Date</th>
                     <th className="pb-3">Description</th>
                     <th className="pb-3">Category</th>
@@ -439,10 +529,10 @@ function Transactions() {
                     <th className="pb-3 text-center">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
+                <tbody className="divide-y divide-[#263449]">
                   {filteredTransactions.map((item) => (
-                    <tr key={item._id} className="text-slate-700 hover:bg-slate-50/50 transition">
-                      <td className="py-3.5 font-medium whitespace-nowrap">
+                    <tr key={item._id} className="text-[#F8FAFC] hover:bg-[#111C2E]/70 transition">
+                      <td className="py-3.5 font-medium whitespace-nowrap text-[#94A3B8]">
                         {new Date(item.date).toLocaleDateString("en-IN", {
                           day: "numeric",
                           month: "short",
@@ -450,14 +540,24 @@ function Transactions() {
                         })}
                       </td>
                       <td className="py-3.5">
-                        <p className="font-semibold text-slate-800">{item.description || "N/A"}</p>
+                        <div className="flex items-center gap-2">
+                          <p className="font-semibold text-[#F8FAFC]">{item.description || "N/A"}</p>
+                          {anomalyIds[item._id] && (
+                            <span
+                              title={anomalyIds[item._id].reason}
+                              className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500/20 text-rose-300 border border-rose-500/35"
+                            >
+                              ⚠️ Anomaly
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3.5">
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                             item.type === "income"
-                              ? "bg-emerald-50 text-emerald-700 border border-emerald-100"
-                              : "bg-rose-50 text-rose-700 border border-rose-100"
+                              ? "bg-[#10B981]/15 text-[#34D399] border border-[#10B981]/30"
+                              : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
                           }`}
                         >
                           {item.category}
@@ -466,17 +566,17 @@ function Transactions() {
                       <td className="py-3.5 text-center">
                         {item.type === "expense" ? (
                           item.isEssential ? (
-                            <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100">Need</span>
+                            <span className="text-xs font-bold text-[#38BDF8] bg-[#38BDF8]/15 px-2 py-0.5 rounded-md border border-[#38BDF8]/30">Need</span>
                           ) : (
-                            <span className="text-xs font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-100">Want</span>
+                            <span className="text-xs font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-md border border-amber-500/30">Want</span>
                           )
                         ) : (
-                          <span className="text-slate-400">-</span>
+                          <span className="text-[#94A3B8]">-</span>
                         )}
                       </td>
                       <td
                         className={`py-3.5 text-right font-bold text-base ${
-                          item.type === "income" ? "text-emerald-600" : "text-rose-600"
+                          item.type === "income" ? "text-[#34D399]" : "text-rose-400"
                         }`}
                       >
                         {item.type === "income" ? "+" : "-"}₹{item.amount.toLocaleString()}
@@ -484,7 +584,7 @@ function Transactions() {
                       <td className="py-3.5 text-center">
                         <button
                           onClick={() => handleDelete(item._id)}
-                          className="text-slate-400 hover:text-rose-600 transition p-1 cursor-pointer"
+                          className="text-[#94A3B8] hover:text-rose-400 transition p-1 cursor-pointer"
                           title="Delete Transaction"
                         >
                           <svg
